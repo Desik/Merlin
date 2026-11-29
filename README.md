@@ -1,20 +1,18 @@
-# Merlin
+# Merlin — Player Buffs & Debuffs for WoW Forever
 
 ![Merlin. Your auras, your way. Player auras for WoW Forever.](.github/showcase/merlin-banner.png)
 
-Merlin replaces your player buffs, debuffs, external defensives, and temporary weapon enchantments in **World of Warcraft Forever**. Give each group its own place on your screen and preview how it will look as you adjust it.
+**Merlin is a lightweight, standalone buff and debuff addon for World of Warcraft Forever.** Keep your existing UI and give player buffs, debuffs, external defensives, and temporary weapon enchants their own movable icon groups.
+
+Merlin works with Blizzard’s default UI and requires no other addons. It uses Forever’s native aura frames and lets you style icons, timers, and dispel colors with a live preview.
 
 [Download on CurseForge](https://www.curseforge.com/wow/addons/merlin) · Open with `/merlin`
 
-## Buffs and debuffs on screen
+## Player auras in game
 
-![Layout mockup with buffs and color-coded debuffs stacked to the left of Mapita's square minimap.](.github/showcase/buffs-debuffs-stacked.png)
+![Merlin in game showing grouped buffs, debuffs, and weapon enchants alongside a Masque skins showcase.](.github/showcase/gameplay-and-masque.png)
 
-![Layout mockup with buffs to the left of Mapita's square minimap and debuffs aligned below it.](.github/showcase/buffs-debuffs-centered.png)
-
-*Mock gameplay layouts with sample auras.* Both examples use Mapita's square minimap. Stack both groups beside it or move debuffs below it.
-
-## Four groups, laid out your way
+## Move and customize player aura frames
 
 ![Merlin aura icons with buff timers, color-coded debuffs, external defensives, and weapon enchants.](.github/showcase/aura-groups.png)
 
@@ -27,11 +25,23 @@ Use `/merlin unlock` to drag the groups. Anchor them to the screen, minimap, or 
 
 ![Merlin in move mode, with separate drag areas for Buffs, Debuffs, Externals, and Weapon Enchants.](.github/showcase/aura-movers.png)
 
-## See your changes as you make them
+## Preview timers, stacks, and dispel badges
 
 ![The Merlin Debuffs tab with a live sample strip, dispel badges, timer formatting, and layout controls.](.github/showcase/debuffs-preview.png)
 
 The preview strip updates as you change icon size, timer and stack text, cooldown swipes, and dispel badges. Pick from six timer formats and set warning colors, countdown thresholds, and sub-10-second decimals. Forever's native aura buttons handle the actual effects, tooltips, and right-click buff cancellation.
+
+## Masque skins and custom border textures
+
+### Masque skins
+
+Apply Masque skins per group. Enable **Use Masque** in **Settings → Appearance**, then reload.
+
+### Custom border textures
+
+Pick a texture from **Settings → Border → Texture**. Install **LibSharedMedia-3.0** and a media pack that provides border textures to expand your choices.
+
+![Color-coded debuffs with custom border textures and dispel badges.](.github/showcase/custom-border-textures.png)
 
 ## Set up different layouts for different roles
 
@@ -50,7 +60,7 @@ Install Merlin for **WoW Forever 1.60.1+** using the CurseForge app, or download
 | `/merlin lock` | Lock the groups. |
 | `/merlin reset` | Reset group positions. |
 
-Settings and movers are available outside combat, boss encounters, and PvP matches. Optional **Masque** support adds per-group skins (enable **Use Masque** under **Settings → Appearance**, then reload). **LibSharedMedia-3.0** adds font choices.
+Settings and movers are available outside combat, boss encounters, and PvP matches. Optional integrations include **Masque** for per-group skins and **LibSharedMedia-3.0** for registered fonts and border textures.
 
 ## Inspiration
 
