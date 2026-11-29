@@ -25,7 +25,16 @@ local function GetLSM()
 end
 
 local DEFAULT_FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+Merlin.DEFAULT_FONT = DEFAULT_FONT
+
+function Merlin.SafeSetFont(fs, path, size, outline)
+	if not fs:SetFont(path, size, outline) then
+		fs:SetFont(DEFAULT_FONT, size, outline)
+	end
+end
+
 local classR, classG, classB
+local cachedClassFile, cachedClassLocalized
 
 Merlin.defaults = {
 	locked = true,
@@ -246,24 +255,28 @@ local GROUP_BOOL_KEYS = {
 local GLOBAL_BOOL_KEYS = { "locked", "navCollapsed", "useMasque", "hideTooltipInCombat", "allowCancel" }
 local LEGACY_ENCHANT_KEYS = { "showWeaponEnchants", "detachEnchants", "enchantPlacement" }
 
-local AURA_RESTRICTIONS = { "Combat", "Encounter", "PvPMatch" }
+local AURA_RESTRICTION_TYPES = {}
+if Enum and Enum.AddOnRestrictionType then
+	for _, name in ipairs({ "Combat", "Encounter", "PvPMatch" }) do
+		local t = Enum.AddOnRestrictionType[name]
+		if t ~= nil then
+			AURA_RESTRICTION_TYPES[#AURA_RESTRICTION_TYPES + 1] = t
+		end
+	end
+end
 
 function Merlin.IsRestricted()
 	if InCombatLockdown() then
 		return true
 	end
-	local types = Enum and Enum.AddOnRestrictionType
 	local isActive = C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive
-	if not (types and isActive) then
+	if not isActive or #AURA_RESTRICTION_TYPES == 0 then
 		return false
 	end
-	for _, name in ipairs(AURA_RESTRICTIONS) do
-		local t = types[name]
-		if t ~= nil then
-			local ok, active = pcall(isActive, t)
-			if ok and active == true then
-				return true
-			end
+	for i = 1, #AURA_RESTRICTION_TYPES do
+		local ok, active = pcall(isActive, AURA_RESTRICTION_TYPES[i])
+		if ok and active == true then
+			return true
 		end
 	end
 	return false
@@ -393,8 +406,16 @@ local function DeepCopy(src)
 end
 
 function Merlin.GetPlayerClassInfo()
-	local localized, file = UnitClass("player")
-	return file or "UNKNOWN", localized or file or "Class"
+	if not cachedClassFile then
+		local localized, file = UnitClass("player")
+		if file then
+			cachedClassFile = file
+			cachedClassLocalized = localized or file
+		else
+			return "UNKNOWN", localized or "Class"
+		end
+	end
+	return cachedClassFile, cachedClassLocalized
 end
 
 function Merlin.GetPlayerRoleInfo()
@@ -597,9 +618,6 @@ function Merlin.SetGroupScope(cfgKey, scope)
 
 	Merlin.ResolveGroupScopes()
 	Merlin.RequestRefresh()
-	if Merlin.RefreshOptions then
-		Merlin.RefreshOptions()
-	end
 end
 
 function Merlin.CopyGroupFromDefault(cfgKey)
@@ -622,9 +640,6 @@ function Merlin.CopyGroupFromDefault(cfgKey)
 	end
 	Merlin.ResolveGroupScopes()
 	Merlin.RequestRefresh()
-	if Merlin.RefreshOptions then
-		Merlin.RefreshOptions()
-	end
 end
 
 function Merlin.ClearCurrentOverrides()
@@ -644,9 +659,6 @@ function Merlin.ClearCurrentOverrides()
 	end
 	Merlin.ResolveGroupScopes()
 	Merlin.RequestRefresh()
-	if Merlin.RefreshOptions then
-		Merlin.RefreshOptions()
-	end
 end
 
 local InitializeDatabase
@@ -779,46 +791,46 @@ function Merlin.ImportProfile(str, target)
 			end
 		end
 		InitializeDatabase()
-	elseif target == "ROLE" then
-		local role = Merlin.GetPlayerRoleInfo()
+	elseif target == "ROLE" or target == "CLASS" then
+		local prevFontName, prevFontOutline = legacyFontName, legacyFontOutline
+		if type(payload.global) == "table" then
+			legacyFontName = (type(payload.global.fontName) == "string" and payload.global.fontName ~= "")
+				and payload.global.fontName or nil
+			legacyFontOutline = ValidateEnum(payload.global.fontOutline, VALID_OUTLINE, nil)
+		else
+			legacyFontName, legacyFontOutline = nil, nil
+		end
 		if type(MerlinDB.overrides) ~= "table" then
 			MerlinDB.overrides = {}
 		end
-		if type(MerlinDB.overrides.role) ~= "table" then
-			MerlinDB.overrides.role = {}
+		local bucketKind = (target == "ROLE") and "role" or "class"
+		local bucketKey = (target == "ROLE") and Merlin.GetPlayerRoleInfo() or Merlin.GetPlayerClassInfo()
+		if type(MerlinDB.overrides[bucketKind]) ~= "table" then
+			MerlinDB.overrides[bucketKind] = {}
 		end
+		if type(MerlinDB.scopeChoices) ~= "table" then
+			MerlinDB.scopeChoices = {}
+		end
+		local scopeKey = GetScopeBucketKey()
+		MerlinDB.scopeChoices[scopeKey] = MerlinDB.scopeChoices[scopeKey] or {}
 		local bucket = {}
 		for _, g in ipairs(GROUP_ORDER) do
 			if type(payload.groups[g]) == "table" then
 				bucket[g] = SanitizeGroup(DeepCopy(payload.groups[g]), Merlin.defaults[g], g == "buffs")
+				MerlinDB.scopeChoices[scopeKey][g] = target
 			end
 		end
-		MerlinDB.overrides.role[role] = bucket
-		Merlin.ResolveGroupScopes()
-	elseif target == "CLASS" then
-		local classFile = Merlin.GetPlayerClassInfo()
-		if type(MerlinDB.overrides) ~= "table" then
-			MerlinDB.overrides = {}
-		end
-		if type(MerlinDB.overrides.class) ~= "table" then
-			MerlinDB.overrides.class = {}
-		end
-		local bucket = {}
-		for _, g in ipairs(GROUP_ORDER) do
-			if type(payload.groups[g]) == "table" then
-				bucket[g] = SanitizeGroup(DeepCopy(payload.groups[g]), Merlin.defaults[g], g == "buffs")
-			end
-		end
-		MerlinDB.overrides.class[classFile] = bucket
+		legacyFontName, legacyFontOutline = prevFontName, prevFontOutline
+		MerlinDB.overrides[bucketKind][bucketKey] = bucket
 		Merlin.ResolveGroupScopes()
 	else
 		return false, "Unknown import target."
 	end
 
-	Merlin.RequestRefresh()
-	if Merlin.RefreshOptions then
-		Merlin.RefreshOptions()
+	if Merlin.SyncOptionsTheme then
+		Merlin.SyncOptionsTheme()
 	end
+	Merlin.RequestRefresh()
 	return true
 end
 
@@ -829,10 +841,10 @@ function Merlin.ResetProfile()
 	end
 	MerlinDB = {}
 	InitializeDatabase()
-	Merlin.RequestRefresh()
-	if Merlin.RefreshOptions then
-		Merlin.RefreshOptions()
+	if Merlin.SyncOptionsTheme then
+		Merlin.SyncOptionsTheme()
 	end
+	Merlin.RequestRefresh()
 end
 
 InitializeDatabase = function()
@@ -904,10 +916,9 @@ InitializeDatabase = function()
 		end,
 		__newindex = function(_, key, value)
 			if GROUP_KEYS[key] then
-				activeGroupTables[key] = value
-			else
-				db[key] = value
+				error("Merlin.db: mutate fields on group tables rather than replacing " .. tostring(key), 2)
 			end
+			db[key] = value
 		end,
 	})
 	Merlin.ResolveGroupScopes()
@@ -918,12 +929,13 @@ function Merlin.GetIconDimensions(cfg)
 end
 
 function Merlin.IsPriest()
-	return select(2, UnitClass("player")) == "PRIEST"
+	local file = Merlin.GetPlayerClassInfo()
+	return file == "PRIEST"
 end
 
 function Merlin.GetClassColor()
 	if not classR then
-		local _, class = UnitClass("player")
+		local class = Merlin.GetPlayerClassInfo()
 		local color = class and C_ClassColor and C_ClassColor.GetClassColor(class)
 		if color then
 			classR, classG, classB = color:GetRGB()
@@ -1033,13 +1045,7 @@ function Merlin.CanAccessObject(obj)
 	if not obj then
 		return false
 	end
-	if obj.CanBeAccessedInContext then
-		local allowed = obj:CanBeAccessedInContext()
-		if (canaccessvalue and not canaccessvalue(allowed)) or allowed ~= true then
-			return false
-		end
-	end
-	if obj.IsForbidden and obj:IsForbidden() then
+	if issecretvalue and issecretvalue(obj) then
 		return false
 	end
 	if canaccessvalue and not canaccessvalue(obj) then
@@ -1047,6 +1053,18 @@ function Merlin.CanAccessObject(obj)
 	end
 	if canaccesstable and not canaccesstable(obj) then
 		return false
+	end
+	if obj.IsForbidden and obj:IsForbidden() then
+		return false
+	end
+	if obj.CanBeAccessedInContext then
+		local allowed = obj:CanBeAccessedInContext()
+		if (issecretvalue and issecretvalue(allowed))
+			or (canaccessvalue and not canaccessvalue(allowed))
+			or allowed ~= true
+		then
+			return false
+		end
 	end
 	return true
 end
@@ -1113,9 +1131,6 @@ function Merlin.ResetGroupPosition(cfgKey)
 		end
 	end
 	Merlin.RequestRefresh()
-	if Merlin.RefreshOptions then
-		Merlin.RefreshOptions()
-	end
 end
 
 function Merlin.ResetPositions()
@@ -1123,7 +1138,7 @@ function Merlin.ResetPositions()
 		Merlin.Print("Cannot reset positions in combat or restricted instance.")
 		return
 	end
-	for _, key in ipairs({ "buffs", "debuffs", "externals", "enchants" }) do
+	for _, key in ipairs(GROUP_ORDER) do
 		local def = Merlin.defaults[key]
 		Merlin.db[key].anchorTo = def.anchorTo
 		Merlin.db[key].x = def.x
@@ -1136,9 +1151,6 @@ function Merlin.ResetPositions()
 		end
 	end
 	Merlin.RequestRefresh()
-	if Merlin.RefreshOptions then
-		Merlin.RefreshOptions()
-	end
 	Merlin.Print("Positions reset to defaults.")
 end
 
@@ -1157,16 +1169,10 @@ SlashCmdList.MERLIN = function(input)
 		end
 		Merlin.db.locked = false
 		Merlin.RequestRefresh()
-		if Merlin.RefreshOptions then
-			Merlin.RefreshOptions()
-		end
 		Merlin.Print("Movers unlocked. Drag to position, then /merlin lock.")
 	elseif cmd == "lock" then
 		Merlin.db.locked = true
 		Merlin.RequestRefresh()
-		if Merlin.RefreshOptions then
-			Merlin.RefreshOptions()
-		end
 		Merlin.Print("Movers locked.")
 	elseif cmd == "reset" then
 		Merlin.ResetPositions()
@@ -1186,6 +1192,23 @@ local RUNTIME_EVENTS = {
 	"WEAPON_ENCHANT_CHANGED",
 	"PLAYER_EQUIPMENT_CHANGED",
 }
+
+local WEAPON_INV_SLOTS = { [16] = true, [17] = true, [18] = true }
+local enchantRefreshScheduled = false
+local restrictionCheckScheduled = false
+
+local function RequestEnchantRefresh()
+	if enchantRefreshScheduled then
+		return
+	end
+	enchantRefreshScheduled = true
+	C_Timer.After(0, function()
+		enchantRefreshScheduled = false
+		if Merlin.RefreshEnchantIcons then
+			Merlin.RefreshEnchantIcons()
+		end
+	end)
+end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
@@ -1232,9 +1255,6 @@ events:SetScript("OnEvent", function(_, event, arg1)
 				Merlin.UpdateMovers()
 			end
 		end
-		if Merlin.CloseOptions then
-			Merlin.CloseOptions()
-		end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if Merlin.UpdateCombatAlpha then
 			Merlin.UpdateCombatAlpha(false)
@@ -1242,9 +1262,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		if Merlin.ReapplyBlizzardSuppression then
 			Merlin.ReapplyBlizzardSuppression()
 		end
-		if Merlin.RefreshEnchantIcons then
-			Merlin.RefreshEnchantIcons()
-		end
+		RequestEnchantRefresh()
 		if refreshPending and not Merlin.IsRestricted() then
 			Merlin.RequestRefresh()
 		end
@@ -1252,12 +1270,10 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		Merlin.RequestRefresh()
 	elseif event == "PLAYER_ENTERING_WORLD"
 		or event == "WEAPON_ENCHANT_CHANGED"
-		or event == "PLAYER_EQUIPMENT_CHANGED"
+		or (event == "PLAYER_EQUIPMENT_CHANGED" and (not arg1 or WEAPON_INV_SLOTS[arg1]))
 		or (event == "UNIT_INVENTORY_CHANGED" and arg1 == "player")
 	then
-		if Merlin.RefreshEnchantIcons then
-			Merlin.RefreshEnchantIcons()
-		end
+		RequestEnchantRefresh()
 		-- Unlocked Buffs placeholders reserve slots for active attached enchants.
 		if Merlin.db and not Merlin.db.locked then
 			Merlin.RequestRefresh()
@@ -1267,7 +1283,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			Merlin.RequestRefresh()
 		end
 	elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+		if restrictionCheckScheduled then
+			return
+		end
+		restrictionCheckScheduled = true
 		C_Timer.After(0, function()
+			restrictionCheckScheduled = false
 			if Merlin.IsRestricted() then
 				if Merlin.db and not Merlin.db.locked then
 					Merlin.db.locked = true
@@ -1275,16 +1296,11 @@ events:SetScript("OnEvent", function(_, event, arg1)
 						Merlin.UpdateMovers()
 					end
 				end
-				if Merlin.CloseOptions then
-					Merlin.CloseOptions()
-				end
 			else
 				if Merlin.MarkMasqueDirty then
 					Merlin.MarkMasqueDirty()
 				end
-				if Merlin.RefreshEnchantIcons then
-					Merlin.RefreshEnchantIcons()
-				end
+				RequestEnchantRefresh()
 				if Merlin.ReapplyBlizzardSuppression then
 					Merlin.ReapplyBlizzardSuppression()
 				end

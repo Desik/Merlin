@@ -13,7 +13,6 @@ local DURATION_PROP_REMAINING = Enum.DurationTextBindingProperty
 	and Enum.DurationTextBindingProperty.RemainingDuration
 
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
-local DEFAULT_FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local DISPEL_ICON_OPTS = DISPEL_ICON_STYLE and {
 	style = DISPEL_ICON_STYLE,
 	showWhenHarmful = true,
@@ -67,12 +66,6 @@ local function PositionDispelBadge(badge, button, cfg)
 	badge:SetPoint("CENTER", button, corner, x, y)
 end
 Merlin.PositionDispelBadge = PositionDispelBadge
-
-local function SafeSetFont(fs, path, size, outline)
-	if not fs:SetFont(path, size, outline) then
-		fs:SetFont(DEFAULT_FONT, size, outline)
-	end
-end
 
 -- Custom dispel type color map (ColorMixin values expected by CustomAuraButton).
 local cachedDispelColors
@@ -129,6 +122,7 @@ local masqueSkins = {}
 local masqueSkinByHost = {}
 local masqueSkinsByGroup = {}
 local styledButtons = {}
+local enchantButtons = {}
 
 -- Duration formatters & expire color curve (native Forever objects)
 
@@ -458,6 +452,23 @@ local function GetMasqueGroup(groupName)
 	return masqueGroups[groupName]
 end
 
+function Merlin.IsMasqueActive()
+	if not (Merlin.db and Merlin.db.useMasque and LibStub) then
+		return false
+	end
+	if not LibStub("Masque", true) then
+		return false
+	end
+	local hasGroup = false
+	for _, group in pairs(masqueGroups) do
+		hasGroup = true
+		if not (group.db and group.db.Disabled) then
+			return true
+		end
+	end
+	return not hasGroup
+end
+
 local function GetStaticBorderColor(kind)
 	local c = Merlin.db.colors
 	if kind == "enchant" or kind == "enchant_detached" then
@@ -633,19 +644,20 @@ local function LayoutTexturedBorder(holder, path, edge, innerW, innerH)
 		end
 		holder.texPath = path
 	end
+	local cornerEdge = math.max(1, math.min(edge, innerW * 0.5, innerH * 0.5))
 	for _, key in ipairs(CORNER_KEYS) do
 		local c = EDGE_CELLS[key]
-		P[key]:SetSize(edge, edge)
+		P[key]:SetSize(cornerEdge, cornerEdge)
 		P[key]:SetTexCoord(c[1], c[2], EDGE_V0, EDGE_V1)
 		P[key]:Show()
 	end
-	P.T:SetHeight(edge)
-	P.B:SetHeight(edge)
-	P.L:SetWidth(edge)
-	P.R:SetWidth(edge)
+	P.T:SetHeight(cornerEdge)
+	P.B:SetHeight(cornerEdge)
+	P.L:SetWidth(cornerEdge)
+	P.R:SetWidth(cornerEdge)
 	-- Side cells tile along V; horizontal sides use the cells rotated.
-	local repX = EDGE_V0 + math.max(0.01, (innerW - 2 * edge) / edge)
-	local repY = EDGE_V0 + math.max(0.01, (innerH - 2 * edge) / edge)
+	local repX = EDGE_V0 + math.max(0.01, (innerW - 2 * cornerEdge) / cornerEdge)
+	local repY = EDGE_V0 + math.max(0.01, (innerH - 2 * cornerEdge) / cornerEdge)
 	local c = EDGE_CELLS.L
 	P.L:SetTexCoord(c[1], EDGE_V0, c[1], repY, c[2], EDGE_V0, c[2], repY)
 	c = EDGE_CELLS.R
@@ -654,7 +666,7 @@ local function LayoutTexturedBorder(holder, path, edge, innerW, innerH)
 	P.T:SetTexCoord(c[1], repX, c[2], repX, c[1], EDGE_V0, c[2], EDGE_V0)
 	c = EDGE_CELLS.B
 	P.B:SetTexCoord(c[1], repX, c[2], repX, c[1], EDGE_V0, c[2], EDGE_V0)
-	local showSides = innerW > 2 * edge and innerH > 2 * edge
+	local showSides = innerW > 2 * cornerEdge and innerH > 2 * cornerEdge
 	for _, key in ipairs(SIDE_KEYS) do
 		P[key]:SetShown(showSides)
 	end
@@ -723,6 +735,12 @@ local WEAPON_SLOTS = Enum.WeaponSlot and {
 	mh = Enum.WeaponSlot.MainHand,
 	oh = Enum.WeaponSlot.OffHand,
 	ranged = Enum.WeaponSlot.Ranged,
+} or {}
+
+local ENCHANT_INV_SLOT = (AuraContainerItemEnchantmentSlot and AuraContainerItemEnchantmentToInventorySlot) and {
+	mh = AuraContainerItemEnchantmentToInventorySlot[AuraContainerItemEnchantmentSlot.MainHand],
+	oh = AuraContainerItemEnchantmentToInventorySlot[AuraContainerItemEnchantmentSlot.OffHand],
+	ranged = AuraContainerItemEnchantmentToInventorySlot[AuraContainerItemEnchantmentSlot.Ranged],
 } or {}
 
 local ENCHANT_ART = {
@@ -822,6 +840,18 @@ local function QueryEnchantArt(slotKey)
 	end
 	if not uncertain then
 		activeEnchantArt[slotKey] = nil
+	else
+		-- Cross-check with GetTemporaryEnchantmentInfo: if it definitively
+		-- returns nil (non-secret), the temporary enchant is gone even if
+		-- GetWeaponEnchantInfo had secret fields in combat.
+		local invSlot = ENCHANT_INV_SLOT[slotKey]
+		local query = C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo
+		if invSlot and query then
+			local qOk, info = pcall(query, invSlot)
+			if qOk and (not issecretvalue or not issecretvalue(info)) and info == nil then
+				activeEnchantArt[slotKey] = nil
+			end
+		end
 	end
 	return activeEnchantArt[slotKey]
 end
@@ -871,7 +901,7 @@ local function SyncEnchantTexCoord(entry)
 	Merlin.ApplyIconTexCoord(entry.enchantIcon)
 end
 
-local function ApplyEnchantIcon(entry)
+local function ApplyEnchantIcon(entry, forceTexCoord)
 	if not (entry.enchantOverlay and entry.enchantIcon and entry.enchantSlot) then
 		return
 	end
@@ -880,28 +910,51 @@ local function ApplyEnchantIcon(entry)
 	end
 	if Merlin.CanAccessObject(entry.button) then
 		local shown = entry.button:IsShown()
-		if (not canaccessvalue or canaccessvalue(shown)) and shown == false then
-			entry.enchantOverlay:Hide()
+		if (not issecretvalue or not issecretvalue(shown))
+			and (not canaccessvalue or canaccessvalue(shown))
+			and shown == false
+		then
+			if entry.lastEnchantShown ~= false then
+				entry.enchantOverlay:Hide()
+				entry.lastEnchantShown = false
+			end
 			return
 		end
 	end
 	local useEnchant = Merlin.db and Merlin.db.enchants and Merlin.db.enchants.useEnchantIcon
 	local art = (useEnchant and IsEnchantModeActive(entry.enchantMode)) and activeEnchantArt[entry.enchantSlot] or nil
 	if art then
-		entry.enchantIcon:SetTexture(art)
-		SyncEnchantTexCoord(entry)
+		if entry.lastEnchantArt ~= art then
+			entry.enchantIcon:SetTexture(art)
+			entry.lastEnchantArt = art
+			forceTexCoord = true
+		end
+		if forceTexCoord then
+			SyncEnchantTexCoord(entry)
+		end
 		local alpha = Merlin.GetCurrentCombatAlpha and Merlin.GetCurrentCombatAlpha() or 1
-		entry.enchantOverlay:SetAlpha(alpha)
-		entry.enchantOverlay:Show()
+		if entry.lastEnchantAlpha ~= alpha then
+			entry.enchantOverlay:SetAlpha(alpha)
+			entry.lastEnchantAlpha = alpha
+		end
+		if entry.lastEnchantShown ~= true then
+			entry.enchantOverlay:Show()
+			entry.lastEnchantShown = true
+		end
 	else
-		entry.enchantOverlay:Hide()
+		if entry.lastEnchantShown ~= false then
+			entry.enchantOverlay:Hide()
+			entry.lastEnchantShown = false
+		end
 	end
 end
 
 function Merlin.SetEnchantOverlayAlpha(alpha)
-	for _, entry in ipairs(styledButtons) do
-		if entry.enchantOverlay and Merlin.CanAccessObject(entry.enchantOverlay) then
+	for i = 1, #enchantButtons do
+		local entry = enchantButtons[i]
+		if entry.enchantOverlay and entry.lastEnchantAlpha ~= alpha and Merlin.CanAccessObject(entry.enchantOverlay) then
 			entry.enchantOverlay:SetAlpha(alpha)
+			entry.lastEnchantAlpha = alpha
 		end
 	end
 end
@@ -909,9 +962,11 @@ end
 function Merlin.RefreshEnchantIcons()
 	local enchCfg = Merlin.db and Merlin.db.enchants
 	if not (enchCfg and enchCfg.showWeaponEnchants and enchCfg.useEnchantIcon) then
-		for _, entry in ipairs(styledButtons) do
-			if entry.enchantOverlay and Merlin.CanAccessObject(entry.enchantOverlay) then
+		for i = 1, #enchantButtons do
+			local entry = enchantButtons[i]
+			if entry.enchantOverlay and entry.lastEnchantShown ~= false and Merlin.CanAccessObject(entry.enchantOverlay) then
 				entry.enchantOverlay:Hide()
+				entry.lastEnchantShown = false
 			end
 		end
 		return
@@ -919,29 +974,30 @@ function Merlin.RefreshEnchantIcons()
 	for slotKey in pairs(WEAPON_SLOTS) do
 		QueryEnchantArt(slotKey)
 	end
-	for _, entry in ipairs(styledButtons) do
-		if entry.enchantOverlay then
-			ApplyEnchantIcon(entry)
-		end
+	for i = 1, #enchantButtons do
+		ApplyEnchantIcon(enchantButtons[i])
 	end
 end
 
-local function SyncDebuffDispelTextures(entry, cfg)
+local function SyncDebuffDispelTextures(entry, cfg, dMap, dSig, restricted)
 	local masqueBorder = entry.skin and entry.skin.border or nil
 	if not (entry.kind == "debuff" and PRESERVE_ASSET and (masqueBorder or entry.border)) then
 		return
 	end
-	local dMap, dSig = EnsureDispelColorMap()
+	if not dMap then
+		dMap, dSig = EnsureDispelColorMap()
+	end
 	local badgeOpts, badgeKey = GetDispelIconOptions(cfg)
-	dSig = dSig .. "|" .. badgeKey
 	local sig = masqueBorder
-		and (dSig .. "|masque")
-		or (dSig .. "|" .. tostring(entry.border.activeKey) .. "|" .. tostring(Merlin.db.borderSize)
-			.. "|" .. tostring(cfg.size))
+		and (dSig .. "|" .. badgeKey .. "|masque")
+		or (dSig .. "|" .. badgeKey .. "|" .. tostring(entry.border.activeKey))
 	if entry.dispelSig == sig then
 		return
 	end
-	if Merlin.IsRestricted() or not Merlin.CanAccessObject(entry.button) then
+	if restricted == nil then
+		restricted = Merlin.IsRestricted()
+	end
+	if restricted or not Merlin.CanAccessObject(entry.button) then
 		return
 	end
 	if masqueBorder and not Merlin.CanAccessObject(masqueBorder) then
@@ -995,22 +1051,38 @@ local function SyncDebuffDispelTextures(entry, cfg)
 	end
 end
 
-local function ApplyButtonDisplay(entry, cfg)
+local function ApplyButtonDisplay(entry, cfg, font, dMap, dSig, cSig, restricted)
 	local db = Merlin.db
-	local font = Merlin.GetFontPath(cfg.fontName)
+	font = font or Merlin.GetFontPath(cfg.fontName)
 	local outline = cfg.fontOutline
 
 	if entry.duration and Merlin.CanAccessObject(entry.duration) then
-		SafeSetFont(entry.duration, font, cfg.durationFontSize, outline)
-		Merlin.PositionDurationText(entry.duration, entry.button, cfg)
+		local durFontSig = font .. "|" .. cfg.durationFontSize .. "|" .. outline
+		if entry.durFontSig ~= durFontSig then
+			Merlin.SafeSetFont(entry.duration, font, cfg.durationFontSize, outline)
+			entry.durFontSig = durFontSig
+		end
+		local durPosSig = cfg.durationAnchor .. "|" .. cfg.durationOffsetX .. "|" .. cfg.durationOffsetY
+		if entry.durPosSig ~= durPosSig then
+			Merlin.PositionDurationText(entry.duration, entry.button, cfg)
+			entry.durPosSig = durPosSig
+		end
 		entry.duration:SetAlpha(cfg.showDuration and 1 or 0)
 		if not cfg.colorDurationByTime then
 			entry.duration:SetTextColor(1, 1, 1, 1)
 		end
 	end
 	if entry.count and Merlin.CanAccessObject(entry.count) then
-		SafeSetFont(entry.count, font, cfg.countFontSize, outline)
-		Merlin.PositionCountText(entry.count, entry.button, cfg)
+		local cntFontSig = font .. "|" .. cfg.countFontSize .. "|" .. outline
+		if entry.cntFontSig ~= cntFontSig then
+			Merlin.SafeSetFont(entry.count, font, cfg.countFontSize, outline)
+			entry.cntFontSig = cntFontSig
+		end
+		local cntPosSig = cfg.countAnchor .. "|" .. cfg.countOffsetX .. "|" .. cfg.countOffsetY
+		if entry.cntPosSig ~= cntPosSig then
+			Merlin.PositionCountText(entry.count, entry.button, cfg)
+			entry.cntPosSig = cntPosSig
+		end
 		entry.count:SetAlpha(cfg.showCount and 1 or 0)
 	end
 	if entry.cooldown and Merlin.CanAccessObject(entry.cooldown) then
@@ -1020,21 +1092,30 @@ local function ApplyButtonDisplay(entry, cfg)
 	if entry.dispelHost and Merlin.CanAccessObject(entry.dispelHost) then
 		entry.dispelHost:SetShown(cfg.showDispelIcon == true)
 		if entry.dispelBadge and Merlin.CanAccessObject(entry.dispelBadge) then
-			PositionDispelBadge(entry.dispelBadge, entry.button, cfg)
+			local badgePosSig = (cfg.dispelIconAnchor or "TOPLEFT") .. "|" .. (cfg.dispelIconSize or 14)
+			if entry.badgePosSig ~= badgePosSig then
+				PositionDispelBadge(entry.dispelBadge, entry.button, cfg)
+				entry.badgePosSig = badgePosSig
+			end
 		end
 	end
 
-	SyncDebuffDispelTextures(entry, cfg)
+	SyncDebuffDispelTextures(entry, cfg, dMap, dSig, restricted)
 
-	local _, cSig = EnsureDurationColorCurve()
+	if not cSig then
+		_, cSig = EnsureDurationColorCurve()
+	end
 	local sig = cfg.durationFormat .. ":" .. tostring(cfg.showDecimals)
 		.. ":" .. tostring(db.durationRounding)
 		.. ":" .. tostring(cfg.colorDurationByTime) .. ":" .. cSig
-	if entry.durationSig ~= sig and not Merlin.IsRestricted()
-		and Merlin.CanAccessObject(entry.button) and Merlin.CanAccessObject(entry.duration)
-	then
-		entry.durationSig = sig
-		entry.button:SetDurationText(entry.duration, BuildDurationOptions(cfg))
+	if entry.durationSig ~= sig then
+		if restricted == nil then
+			restricted = Merlin.IsRestricted()
+		end
+		if not restricted and Merlin.CanAccessObject(entry.button) and Merlin.CanAccessObject(entry.duration) then
+			entry.durationSig = sig
+			entry.button:SetDurationText(entry.duration, BuildDurationOptions(cfg))
+		end
 	end
 end
 
@@ -1178,13 +1259,13 @@ function Merlin.InitializeAuraButton(kind, button, enchantSlot, enchantMode)
 
 	local font = Merlin.GetFontPath(cfg.fontName)
 	local count = textParent:CreateFontString(nil, "OVERLAY")
-	SafeSetFont(count, font, cfg.countFontSize, cfg.fontOutline)
+	Merlin.SafeSetFont(count, font, cfg.countFontSize, cfg.fontOutline)
 	count:SetWordWrap(false)
 	count:SetTextColor(1, 0.92, 0.3, 1)
 	button:SetApplicationCount(count)
 
 	local duration = textParent:CreateFontString(nil, "OVERLAY")
-	SafeSetFont(duration, font, cfg.durationFontSize, cfg.fontOutline)
+	Merlin.SafeSetFont(duration, font, cfg.durationFontSize, cfg.fontOutline)
 	duration:SetWordWrap(false)
 
 	local entry = {
@@ -1206,15 +1287,22 @@ function Merlin.InitializeAuraButton(kind, button, enchantSlot, enchantMode)
 		count = count,
 		duration = duration,
 		durationSig = nil,
+		durFontSig = font .. "|" .. cfg.durationFontSize .. "|" .. cfg.fontOutline,
+		cntFontSig = font .. "|" .. cfg.countFontSize .. "|" .. cfg.fontOutline,
+		badgePosSig = (cfg.dispelIconAnchor or "TOPLEFT") .. "|" .. (cfg.dispelIconSize or 14),
+		lastEnchantShown = false,
 	}
 	styledButtons[#styledButtons + 1] = entry
+	if enchantOverlay then
+		enchantButtons[#enchantButtons + 1] = entry
+	end
 	if enchantSlot then
 		if db.enchants.showWeaponEnchants and db.enchants.useEnchantIcon then
 			QueryEnchantArt(enchantSlot)
 		end
-		ApplyEnchantIcon(entry)
+		ApplyEnchantIcon(entry, true)
 	end
-	ApplyButtonDisplay(entry, cfg)
+	ApplyButtonDisplay(entry, cfg, font)
 end
 
 function Merlin.MarkMasqueDirty()
@@ -1226,6 +1314,14 @@ end
 function Merlin.RefreshStyles()
 	local db = Merlin.db
 	local px = Merlin.GetPixelSize(UIParent)
+	local restricted = Merlin.IsRestricted()
+	local dMap, dSig = EnsureDispelColorMap()
+	local _, cSig = EnsureDurationColorCurve()
+	local fontCache = {}
+	local borderBaseSig = tostring(db.borderTexture) .. "|" .. tostring(db.borderSize)
+		.. "|" .. tostring(db.borderInset) .. "|" .. ("%.2f"):format(db.borderAlpha or 1)
+		.. "|" .. ("%.4f"):format(px)
+
 	for _, entry in ipairs(styledButtons) do
 		local cfg = GetGroupConfig(entry.kind)
 		local width, height = Merlin.GetIconDimensions(cfg)
@@ -1246,13 +1342,20 @@ function Merlin.RefreshStyles()
 		end
 		if entry.border then
 			local staticColor = (entry.kind ~= "debuff") and GetStaticBorderColor(entry.kind) or nil
-			UpdateBorderVisuals(entry.border, staticColor, px, width, height)
+			local bSig = borderBaseSig .. "|" .. width .. "x" .. height
+			if staticColor then
+				bSig = bSig .. ("|%.2f,%.2f,%.2f"):format(staticColor[1], staticColor[2], staticColor[3])
+			end
+			if entry.borderSig ~= bSig then
+				UpdateBorderVisuals(entry.border, staticColor, px, width, height)
+				entry.borderSig = bSig
+			end
 		end
 		if entry.skin then
 			if width ~= entry.skin.width or height ~= entry.skin.height then
 				entry.skin.dirty = true
 			end
-			if entry.skin.dirty and not Merlin.IsRestricted()
+			if entry.skin.dirty and not restricted
 				and Merlin.CanAccessObject(entry.button)
 				and Merlin.CanAccessObject(entry.host)
 				and Merlin.CanAccessObject(entry.skin.icon)
@@ -1274,9 +1377,15 @@ function Merlin.RefreshStyles()
 				ApplyMasqueBorderColor(entry.skin)
 			end
 		end
-		ApplyButtonDisplay(entry, cfg)
+		local fontName = cfg.fontName
+		local font = fontCache[fontName]
+		if not font then
+			font = Merlin.GetFontPath(fontName)
+			fontCache[fontName] = font
+		end
+		ApplyButtonDisplay(entry, cfg, font, dMap, dSig, cSig, restricted)
 		if entry.enchantOverlay then
-			ApplyEnchantIcon(entry)
+			ApplyEnchantIcon(entry, true)
 		end
 	end
 end

@@ -23,7 +23,6 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local shell
 local pageRefreshFns = {}
 local buildingPageKey
-local DEFAULT_FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 
 local function RegisterRefreshFn(fn)
 	local list = pageRefreshFns[buildingPageKey]
@@ -41,12 +40,6 @@ local function RefreshPage(key)
 	end
 	for _, fn in ipairs(list) do
 		fn()
-	end
-end
-
-local function SafeSetFont(fs, font, size, outline)
-	if not fs:SetFont(font, size, outline) then
-		fs:SetFont(DEFAULT_FONT, size, outline)
 	end
 end
 
@@ -91,7 +84,6 @@ local function CreateSection(parent, y, label, onReset)
 		onReset = onReset and function()
 			onReset()
 			Merlin.RequestRefresh()
-			RefreshPage(shell.activePage)
 			ShowStatus(label .. " reset to defaults.")
 		end,
 	})
@@ -311,7 +303,6 @@ local function ApplyAnchorPreset(cfgKey, newAnchor)
 			end
 		end
 	end
-	RefreshPage(cfgKey)
 end
 
 -- Live preview strip inside each group page
@@ -521,7 +512,7 @@ local function CreatePreviewStrip(parent, cfgKey)
 						txt = (cfg.durationFormat == "COMPACT") and (data.texts.SMART .. ".2s")
 							or (data.texts.SMART .. ".2")
 					end
-					SafeSetFont(slot.duration, font, cfg.durationFontSize, outline)
+					Merlin.SafeSetFont(slot.duration, font, cfg.durationFontSize, outline)
 					Merlin.PositionDurationText(slot.duration, slot, cfg)
 					slot.duration:SetText(txt)
 					if cfg.colorDurationByTime then
@@ -541,7 +532,7 @@ local function CreatePreviewStrip(parent, cfgKey)
 				end
 
 				if cfg.showCount and data.stacks then
-					SafeSetFont(slot.count, font, cfg.countFontSize, outline)
+					Merlin.SafeSetFont(slot.count, font, cfg.countFontSize, outline)
 					Merlin.PositionCountText(slot.count, slot, cfg)
 					slot.count:SetText(data.stacks)
 					slot.count:Show()
@@ -639,7 +630,6 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			function() return Merlin.db.enchants.showWeaponEnchants end,
 			function(v)
 				Merlin.db.enchants.showWeaponEnchants = v
-				RefreshPage("enchants")
 			end
 		)
 		ly = CreateCheckRow(leftCol, ly, "Detach from Buffs",
@@ -649,7 +639,6 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 				if v then
 					Merlin.db.enchants.showWeaponEnchants = true
 				end
-				RefreshPage("enchants")
 			end,
 			enchOff
 		)
@@ -657,7 +646,6 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			function() return Merlin.db.enchants.grouped end,
 			function(v)
 				Merlin.db.enchants.grouped = v
-				RefreshPage("enchants")
 			end,
 			detachedOff
 		)
@@ -906,7 +894,6 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			function() return Merlin.db.enchants.followBuffsStyle end,
 			function(v)
 				Merlin.db.enchants.followBuffsStyle = v
-				RefreshPage("enchants")
 			end,
 			"Enchant icon",
 			function() return Merlin.db.enchants.useEnchantIcon end,
@@ -1252,6 +1239,9 @@ local function BuildSettingsPage(main)
 
 	-- Icon border (all groups). Masque skins draw their own borders.
 	local function MasqueOwnsBorders()
+		if Merlin.IsMasqueActive then
+			return Merlin.IsMasqueActive()
+		end
 		return hasMasque and Merlin.db.useMasque
 	end
 	local function BorderOff()
@@ -1459,10 +1449,15 @@ shell:RegisterPage("settings", function(parent)
 	return Page(BuildSettingsPage(parent), "settings")
 end)
 
-function Merlin.RefreshOptions()
+function Merlin.SyncOptionsTheme()
 	if shell:IsShown() then
 		ApplyWindowOpacity()
 		ApplyAccentColor()
+	end
+end
+
+function Merlin.RefreshOptions()
+	if shell:IsShown() then
 		shell:Refresh()
 	end
 end
@@ -1476,6 +1471,7 @@ function Merlin.ToggleOptions()
 		Merlin.Print("Options are unavailable during combat or restricted content.")
 		return
 	end
+	ApplyWindowOpacity()
 	ApplyAccentColor()
 	shell:Toggle()
 end

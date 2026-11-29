@@ -23,13 +23,8 @@ local DEBUFF_OUTLINE_COLOR = { 216 / 255, 142 / 255, 131 / 255, 0.85 } -- Vigil 
 local EXTERNAL_OUTLINE_COLOR = { 229 / 255, 182 / 255, 99 / 255, 0.85 } -- Vigil warning warm gold
 local ENCHANT_OUTLINE_COLOR = { 176 / 255, 118 / 255, 240 / 255, 0.85 } -- Enchant purple
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local DEFAULT_FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-
-local function SafeSetFont(fs, path, size, outline)
-	if not fs:SetFont(path, size, outline) then
-		fs:SetFont(DEFAULT_FONT, size, outline)
-	end
-end
+local scratchLayoutOpts = {}
+local scratchEnchantLayoutOpts = {}
 
 local SAMPLE_DURATIONS = {
 	SMART = { "2h", "4:15", "28", "4" },
@@ -261,6 +256,7 @@ local function LayoutMoverSlots(anchor, cfg, groups, maxLine)
 	local px = Merlin.GetPixelSize(UIParent)
 	local uCol = Merlin.db.colors.timerUrgent
 	local wCol = Merlin.db.colors.timerWarn
+	local lastFontName, cachedFont
 
 	for i, info in ipairs(placed) do
 		local g = info.group
@@ -284,14 +280,18 @@ local function LayoutMoverSlots(anchor, cfg, groups, maxLine)
 			edge:SetVertexColor(c[1], c[2], c[3], c[4])
 		end
 
-		local font = Merlin.GetFontPath(style.fontName)
+		if style.fontName ~= lastFontName then
+			lastFontName = style.fontName
+			cachedFont = Merlin.GetFontPath(style.fontName)
+		end
+		local font = cachedFont
 		local outline = style.fontOutline
 		local idx = info.index
 
 		-- Sample timer and stack text on the first aura slots for live preview
 		if g.samples and idx <= 4 and style.showDuration then
 			local samples = SAMPLE_DURATIONS[style.durationFormat] or SAMPLE_DURATIONS.SMART
-			SafeSetFont(slot.duration, font, style.durationFontSize, outline)
+			Merlin.SafeSetFont(slot.duration, font, style.durationFontSize, outline)
 			Merlin.PositionDurationText(slot.duration, slot, style)
 			local txt = samples[idx]
 			if idx == 4 and style.showDecimals and style.durationFormat ~= "BLIZZARD" then
@@ -311,7 +311,7 @@ local function LayoutMoverSlots(anchor, cfg, groups, maxLine)
 		end
 
 		if g.samples and idx <= 2 and style.showCount then
-			SafeSetFont(slot.count, font, style.countFontSize, outline)
+			Merlin.SafeSetFont(slot.count, font, style.countFontSize, outline)
 			Merlin.PositionCountText(slot.count, slot, style)
 			slot.count:SetText(idx == 1 and "3" or "2")
 			slot.count:Show()
@@ -331,9 +331,9 @@ local function CreateMoverOverlay(anchor, labelText, cfgKey, borderColor, slotKe
 	mover:SetAllPoints(anchor)
 	mover:SetFrameStrata("DIALOG")
 	mover:EnableMouse(true)
-	mover:SetMovable(true)
 	mover:RegisterForDrag("LeftButton")
 	mover.slots = {}
+	local isDragging = false
 
 	local badge = CreateFrame("Frame", nil, mover)
 	badge:SetPoint("BOTTOMLEFT", mover, "TOPLEFT", 0, 4)
@@ -371,17 +371,30 @@ local function CreateMoverOverlay(anchor, labelText, cfgKey, borderColor, slotKe
 	end)
 
 	mover:SetScript("OnHide", function()
-		anchor:StopMovingOrSizing()
+		if isDragging then
+			isDragging = false
+			anchor:StopMovingOrSizing()
+			if not Merlin.IsRestricted() then
+				local cfg = Merlin.db[cfgKey]
+				local pos = (slotKey and cfg.slots) and cfg.slots[slotKey] or cfg
+				ApplyAnchorPosition(anchor, cfg, pos)
+			else
+				Merlin.RequestRefresh()
+			end
+		end
 	end)
 	mover:SetScript("OnDragStart", function()
 		if Merlin.IsRestricted() then
 			return
 		end
+		isDragging = true
 		anchor:StartMoving()
 	end)
 	mover:SetScript("OnDragStop", function()
+		isDragging = false
 		anchor:StopMovingOrSizing()
 		if Merlin.IsRestricted() then
+			Merlin.RequestRefresh()
 			return
 		end
 		local cfg = Merlin.db[cfgKey]
@@ -454,14 +467,12 @@ local function ApplyContainerConfig(anchor, container, groupKey, cfg, borderColo
 
 	local elemSpacing = isVert and style.spacingY or style.spacingX
 	local lineSpacing = isVert and style.spacingX or style.spacingY
-	local layoutOpts = {
-		elementSpacing = elemSpacing,
-		lineSpacing = lineSpacing,
-		groupSpacing = elemSpacing,
-		groupLineSpacing = lineSpacing,
-		elementWidth = iconW,
-		elementHeight = iconH,
-	}
+	scratchLayoutOpts.elementSpacing = elemSpacing
+	scratchLayoutOpts.lineSpacing = lineSpacing
+	scratchLayoutOpts.groupSpacing = elemSpacing
+	scratchLayoutOpts.groupLineSpacing = lineSpacing
+	scratchLayoutOpts.elementWidth = iconW
+	scratchLayoutOpts.elementHeight = iconH
 
 	if groupKey then
 		container:SetAuraGroupEnabled(groupKey, cfg.enabled)
@@ -471,7 +482,7 @@ local function ApplyContainerConfig(anchor, container, groupKey, cfg, borderColo
 			SORT_METHOD_MAP[cfg.sortMethod] or SORT_METHOD_MAP.DEFAULT,
 			SORT_DIR_MAP[cfg.sortDirection] or SORT_DIR_MAP.NORMAL
 		)
-		container:SetAuraGroupLayout(groupKey, layoutOpts)
+		container:SetAuraGroupLayout(groupKey, scratchLayoutOpts)
 	end
 
 	if isBuff and #ENCHANT_SLOTS > 0 then
@@ -479,31 +490,28 @@ local function ApplyContainerConfig(anchor, container, groupKey, cfg, borderColo
 		local enchStyle = Merlin.GetEnchantStyleConfig()
 		local enchW, enchH = Merlin.GetIconDimensions(enchStyle)
 		local attached = cfg.enabled and enchCfg.showWeaponEnchants and not enchCfg.detachEnchants
-		local placement = (enchCfg.enchantPlacement == "AFTER")
+		scratchEnchantLayoutOpts.placement = (enchCfg.enchantPlacement == "AFTER")
 			and CustomAuraContainerItemEnchantmentPlacement.AfterAuraGroups
 			or CustomAuraContainerItemEnchantmentPlacement.BeforeAuraGroups
-		container:SetItemEnchantmentLayout({
-			placement = placement,
-			elementSpacing = isVert and enchStyle.spacingY or enchStyle.spacingX,
-			lineSpacing = isVert and enchStyle.spacingX or enchStyle.spacingY,
-			groupSpacing = isVert and cfg.spacingY or cfg.spacingX,
-			groupLineSpacing = isVert and cfg.spacingX or cfg.spacingY,
-			elementWidth = enchW,
-			elementHeight = enchH,
-		})
+		scratchEnchantLayoutOpts.elementSpacing = isVert and enchStyle.spacingY or enchStyle.spacingX
+		scratchEnchantLayoutOpts.lineSpacing = isVert and enchStyle.spacingX or enchStyle.spacingY
+		scratchEnchantLayoutOpts.groupSpacing = isVert and cfg.spacingY or cfg.spacingX
+		scratchEnchantLayoutOpts.groupLineSpacing = isVert and cfg.spacingX or cfg.spacingY
+		scratchEnchantLayoutOpts.elementWidth = enchW
+		scratchEnchantLayoutOpts.elementHeight = enchH
+		container:SetItemEnchantmentLayout(scratchEnchantLayoutOpts)
 		for _, slot in ipairs(ENCHANT_SLOTS) do
 			container:SetItemEnchantmentEnabled(slot, attached)
 		end
 	elseif not groupKey and #ENCHANT_SLOTS > 0 then
-		container:SetItemEnchantmentLayout({
-			placement = CustomAuraContainerItemEnchantmentPlacement.BeforeAuraGroups,
-			elementSpacing = elemSpacing,
-			lineSpacing = lineSpacing,
-			groupSpacing = elemSpacing,
-			groupLineSpacing = lineSpacing,
-			elementWidth = iconW,
-			elementHeight = iconH,
-		})
+		scratchEnchantLayoutOpts.placement = CustomAuraContainerItemEnchantmentPlacement.BeforeAuraGroups
+		scratchEnchantLayoutOpts.elementSpacing = elemSpacing
+		scratchEnchantLayoutOpts.lineSpacing = lineSpacing
+		scratchEnchantLayoutOpts.groupSpacing = elemSpacing
+		scratchEnchantLayoutOpts.groupLineSpacing = lineSpacing
+		scratchEnchantLayoutOpts.elementWidth = iconW
+		scratchEnchantLayoutOpts.elementHeight = iconH
+		container:SetItemEnchantmentLayout(scratchEnchantLayoutOpts)
 		for _, slot in ipairs(ENCHANT_SLOTS) do
 			container:SetItemEnchantmentEnabled(slot, detachedGrouped)
 		end
@@ -544,13 +552,14 @@ local function ApplySoloEnchants(cfg)
 			c:SetFlowLayoutAnchorPoint(point)
 			c:SetFlowLayoutGrowthDirection(hx, vy)
 			c:SetFlowLayoutMaximumLineSize(iconW + 1)
-			c:SetItemEnchantmentLayout({
-				placement = CustomAuraContainerItemEnchantmentPlacement.BeforeAuraGroups,
-				elementSpacing = 0,
-				lineSpacing = 0,
-				elementWidth = iconW,
-				elementHeight = iconH,
-			})
+			scratchEnchantLayoutOpts.placement = CustomAuraContainerItemEnchantmentPlacement.BeforeAuraGroups
+			scratchEnchantLayoutOpts.elementSpacing = 0
+			scratchEnchantLayoutOpts.lineSpacing = 0
+			scratchEnchantLayoutOpts.groupSpacing = nil
+			scratchEnchantLayoutOpts.groupLineSpacing = nil
+			scratchEnchantLayoutOpts.elementWidth = iconW
+			scratchEnchantLayoutOpts.elementHeight = iconH
+			c:SetItemEnchantmentLayout(scratchEnchantLayoutOpts)
 			c:SetItemEnchantmentEnabled(item.slot, active)
 			c._merlinEnabled = active
 			c:SetEnabled(active)

@@ -29,7 +29,8 @@ function Merlin.SuppressBlizzardAuras()
 	end
 
 	if DebuffFrame then
-		DebuffFrame:SetAlpha(0)
+		-- Keep DebuffFrame visible (alpha 1) so DeadlyDebuffFrame is never
+		-- hidden if parented to it; only silence DebuffFrame.AuraContainer.
 		DebuffFrame:EnableMouse(false)
 		local container = DebuffFrame.AuraContainer
 		if container then
