@@ -16,6 +16,7 @@ Init.lua
 Blizzard.lua
 Style.lua
 Containers.lua
+Demo.lua
 UI\Kit\Theme.lua
 UI\Kit\Glyphs.lua
 UI\Kit\Widgets.lua

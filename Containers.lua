@@ -26,20 +26,10 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local scratchLayoutOpts = {}
 local scratchEnchantLayoutOpts = {}
 
-local SAMPLE_DURATIONS = {
-	SMART = { "2h", "4:15", "28", "4" },
-	COMPACT = { "2h", "12m", "28s", "4s" },
-	DETAILED = { "1h 59m", "4:15", "28", "4" },
-	CLOCK = { "1:59", "4:15", "28", "4" },
-	DECIMAL = { "2.0h", "4:15", "28", "4" },
-	BLIZZARD = { "2 h", "12 m", "28 s", "4 s" },
-}
-
 local buffsAnchor, buffsContainer
 local debuffsAnchor, debuffsContainer
 local externalsAnchor, externalsContainer
 local enchantsAnchor, enchantsContainer
-local primaryContainers = {}
 local soloEnchantItems = {}
 local currentCombatAlpha = 1.0
 
@@ -65,15 +55,33 @@ local function ApplyAnchorPosition(anchor, cfg, posTable)
 	anchor:SetPoint(point, relFrame, relPoint, pos.x, pos.y)
 end
 
+-- Corner inside the container where ApplyFlowLayout begins placing elements.
 local function GetAnchorPoint(cfg)
 	local vert = (cfg.growthY == "UP") and "BOTTOM" or "TOP"
-	local horiz = (cfg.growthX == "RIGHT") and "LEFT" or "RIGHT"
+	local horiz = (cfg.growthX == "RIGHT" or cfg.growthX == "CENTER") and "LEFT" or "RIGHT"
 	return vert .. horiz
+end
+
+-- Point used to attach the tightly-sized container to its anchor frame.
+-- Using TOP/BOTTOM/LEFT/RIGHT/CENTER lets ApplyFlowLayout's auto-sizing grow
+-- symmetrically from the center without any Lua-side layout scripts.
+local function GetContainerAttachPoint(cfg)
+	local cx = (cfg.growthX == "CENTER")
+	local cy = (cfg.growthY == "CENTER")
+	if cx and cy then
+		return "CENTER"
+	elseif cx then
+		return (cfg.growthY == "UP") and "BOTTOM" or "TOP"
+	elseif cy then
+		return (cfg.growthX == "RIGHT") and "LEFT" or "RIGHT"
+	end
+	return GetAnchorPoint(cfg)
 end
 
 local function GetFlowDirections(cfg)
 	local dir = AnchorUtil and AnchorUtil.FlowDirection
-	local hx = (cfg.growthX == "RIGHT") and (dir and dir.Right or 1) or (dir and dir.Left or -1)
+	local hx = (cfg.growthX == "RIGHT" or cfg.growthX == "CENTER")
+		and (dir and dir.Right or 1) or (dir and dir.Left or -1)
 	local vy = (cfg.growthY == "UP") and (dir and dir.Up or 1) or (dir and dir.Down or -1)
 	return hx, vy
 end
@@ -118,13 +126,6 @@ local function CreateSlotOutline(parent)
 	end
 	slot.edges = edges
 
-	slot.duration = slot:CreateFontString(nil, "OVERLAY")
-	slot.duration:SetWordWrap(false)
-
-	slot.count = slot:CreateFontString(nil, "OVERLAY")
-	slot.count:SetWordWrap(false)
-	slot.count:SetTextColor(1, 0.92, 0.3, 1)
-
 	return slot
 end
 
@@ -162,26 +163,38 @@ local function MoverGroup(cfg, style, count, color, samples)
 	}
 end
 
+function Merlin.GetAttachedEnchantCount()
+	if not Merlin.db then
+		return 0
+	end
+	local buffsCfg = Merlin.db.buffs
+	local enchCfg = Merlin.db.enchants
+	if not (buffsCfg and buffsCfg.enabled and enchCfg and enchCfg.showWeaponEnchants
+		and not enchCfg.detachEnchants and #ENCHANT_SLOTS > 0)
+	then
+		return 0
+	end
+	if Merlin.IsDemoActive and (Merlin.IsDemoActive("buffs") or Merlin.IsDemoActive("enchants")) then
+		return #SOLO_ENCHANT_DEFS
+	end
+	return Merlin.GetActiveEnchantCount and Merlin.GetActiveEnchantCount() or 0
+end
+
 -- Placeholder groups in native order: attached enchants (active slots only)
 -- share the Buffs line before or after the aura group.
 local function BuildMoverGroups(cfg, style, borderColor, isBuff, isEnchantGroup)
 	if isEnchantGroup then
 		return { MoverGroup(cfg, style, math.max(1, #SOLO_ENCHANT_DEFS), ENCHANT_OUTLINE_COLOR, false) }
 	end
-	local auras = MoverGroup(cfg, style, math.min(cfg.maxIcons, cfg.perRow * 2), borderColor, true)
-	local enchCfg = Merlin.db.enchants
-	if not (isBuff and cfg.enabled and enchCfg.showWeaponEnchants and not enchCfg.detachEnchants
-		and #ENCHANT_SLOTS > 0 and Merlin.GetActiveEnchantCount)
-	then
-		return { auras }
-	end
-	local n = Merlin.GetActiveEnchantCount()
+	local totalCap = math.min(cfg.maxIcons, cfg.perRow * 2)
+	local n = isBuff and Merlin.GetAttachedEnchantCount() or 0
 	if n <= 0 then
-		return { auras }
+		return { MoverGroup(cfg, style, totalCap, borderColor, true) }
 	end
+	local auras = MoverGroup(cfg, style, math.max(0, totalCap - n), borderColor, true)
 	local ench = MoverGroup(cfg, Merlin.GetEnchantStyleConfig(), n, ENCHANT_OUTLINE_COLOR, false)
 	ench.groupSpacing, ench.groupLineSpacing = auras.elementSpacing, auras.lineSpacing
-	if enchCfg.enchantPlacement == "AFTER" then
+	if Merlin.db.enchants.enchantPlacement == "AFTER" then
 		return { auras, ench }
 	end
 	return { ench, auras }
@@ -189,10 +202,10 @@ end
 
 -- Follows the native flow layout rules (AnchorUtil.ApplyFlowLayout, Forever
 -- 1.60.1): wrap when a line exceeds maxLine, group spacing between non-empty
--- groups, offsets measured from the shared anchor point.
+-- groups (replacing element spacing at the boundary), offsets from shared anchor.
 local function FlowMoverSlots(cfg, maxLine, groups)
 	local isVert = (cfg.orientation == "VERTICAL")
-	local xDir = (cfg.growthX == "RIGHT") and 1 or -1
+	local xDir = (cfg.growthX == "RIGHT" or cfg.growthX == "CENTER") and 1 or -1
 	local yDir = (cfg.growthY == "UP") and 1 or -1
 	local pDir = isVert and yDir or xDir
 	local cDir = isVert and xDir or yDir
@@ -208,29 +221,35 @@ local function FlowMoverSlots(cfg, maxLine, groups)
 
 	for _, g in ipairs(groups) do
 		if g.count > 0 then
-			if placed and g.groupSpacing > 0 then
-				if lineP > 0 and lineP + g.groupSpacing > maxLine then
-					NextLine(g.groupLineSpacing)
-				else
-					cursorP = cursorP + g.groupSpacing * pDir
-					lineP = lineP + g.groupSpacing
-				end
-			end
 			local pSize = isVert and g.h or g.w
 			local cSize = isVert and g.w or g.h
 			for i = 1, g.count do
-				local nextP = (lineP > 0) and (lineP + pSize) or pSize
+				local gap = 0
+				local lineGap = g.lineSpacing
+				if lineP > 0 then
+					if i == 1 and placed then
+						gap = g.groupSpacing
+						lineGap = g.groupLineSpacing
+					else
+						gap = g.elementSpacing
+					end
+				end
+				local nextP = lineP + gap + pSize
 				if lineP > 0 and nextP > maxLine then
-					NextLine(g.lineSpacing)
+					NextLine(lineGap)
+					gap = 0
 					nextP = pSize
+				end
+				if gap > 0 then
+					cursorP = cursorP + gap * pDir
 				end
 				local x = isVert and cursorC or cursorP
 				local y = isVert and cursorP or cursorC
 				out[#out + 1] = { x = x, y = y, group = g, index = i }
 				boundsW = math.max(boundsW, math.abs(x) + g.w)
 				boundsH = math.max(boundsH, math.abs(y) + g.h)
-				cursorP = cursorP + (pSize + g.elementSpacing) * pDir
-				lineP = nextP + g.elementSpacing
+				cursorP = cursorP + pSize * pDir
+				lineP = nextP
 				lineC = math.max(lineC, cSize)
 				placed = true
 			end
@@ -245,22 +264,19 @@ local function LayoutMoverSlots(anchor, cfg, groups, maxLine)
 		return
 	end
 	local point = GetAnchorPoint(cfg)
+	local attachPoint = GetContainerAttachPoint(cfg)
 	local placed, boundsW, boundsH = FlowMoverSlots(cfg, maxLine, groups)
 
 	-- Mover covers every placeholder (attached enchants may add a line) while the
 	-- anchor keeps its stable size for groups anchored to it.
 	mover:ClearAllPoints()
-	mover:SetPoint(point, anchor, point, 0, 0)
+	mover:SetPoint(attachPoint, anchor, attachPoint, 0, 0)
 	mover:SetSize(math.max(anchor:GetWidth(), boundsW), math.max(anchor:GetHeight(), boundsH))
 
 	local px = Merlin.GetPixelSize(UIParent)
-	local uCol = Merlin.db.colors.timerUrgent
-	local wCol = Merlin.db.colors.timerWarn
-	local lastFontName, cachedFont
 
 	for i, info in ipairs(placed) do
 		local g = info.group
-		local style = g.style
 		local slot = mover.slots[i]
 		if not slot then
 			slot = CreateSlotOutline(mover)
@@ -278,45 +294,6 @@ local function LayoutMoverSlots(anchor, cfg, groups, maxLine)
 		local c = g.color
 		for _, edge in ipairs(slot.edges) do
 			edge:SetVertexColor(c[1], c[2], c[3], c[4])
-		end
-
-		if style.fontName ~= lastFontName then
-			lastFontName = style.fontName
-			cachedFont = Merlin.GetFontPath(style.fontName)
-		end
-		local font = cachedFont
-		local outline = style.fontOutline
-		local idx = info.index
-
-		-- Sample timer and stack text on the first aura slots for live preview
-		if g.samples and idx <= 4 and style.showDuration then
-			local samples = SAMPLE_DURATIONS[style.durationFormat] or SAMPLE_DURATIONS.SMART
-			Merlin.SafeSetFont(slot.duration, font, style.durationFontSize, outline)
-			Merlin.PositionDurationText(slot.duration, slot, style)
-			local txt = samples[idx]
-			if idx == 4 and style.showDecimals and style.durationFormat ~= "BLIZZARD" then
-				txt = (style.durationFormat == "COMPACT") and "4.2s" or "4.2"
-			end
-			slot.duration:SetText(txt)
-			if style.colorDurationByTime and idx == 4 then
-				slot.duration:SetTextColor(uCol[1], uCol[2], uCol[3], 1)
-			elseif style.colorDurationByTime and idx == 3 then
-				slot.duration:SetTextColor(wCol[1], wCol[2], wCol[3], 1)
-			else
-				slot.duration:SetTextColor(1.0, 1.0, 1.0, 1)
-			end
-			slot.duration:Show()
-		else
-			slot.duration:Hide()
-		end
-
-		if g.samples and idx <= 2 and style.showCount then
-			Merlin.SafeSetFont(slot.count, font, style.countFontSize, outline)
-			Merlin.PositionCountText(slot.count, slot, style)
-			slot.count:SetText(idx == 1 and "3" or "2")
-			slot.count:Show()
-		else
-			slot.count:Hide()
 		end
 
 		slot:Show()
@@ -450,8 +427,9 @@ local function ApplyContainerConfig(anchor, container, groupKey, cfg, borderColo
 	end
 
 	local point = GetAnchorPoint(cfg)
+	local attachPoint = GetContainerAttachPoint(cfg)
 	container:ClearAllPoints()
-	container:SetPoint(point, anchor, point, 0, 0)
+	container:SetPoint(attachPoint, anchor, attachPoint, 0, 0)
 
 	local isVert = (cfg.orientation == "VERTICAL")
 	if AnchorUtil and AnchorUtil.FlowLayoutAxis then
@@ -469,14 +447,23 @@ local function ApplyContainerConfig(anchor, container, groupKey, cfg, borderColo
 	local lineSpacing = isVert and style.spacingX or style.spacingY
 	scratchLayoutOpts.elementSpacing = elemSpacing
 	scratchLayoutOpts.lineSpacing = lineSpacing
-	scratchLayoutOpts.groupSpacing = elemSpacing
+	-- ApplyFlowLayout adds groupSpacing on top of the previous group's trailing
+	-- elementSpacing, so 0 preserves a single elementSpacing gap between groups.
+	scratchLayoutOpts.groupSpacing = 0
 	scratchLayoutOpts.groupLineSpacing = lineSpacing
 	scratchLayoutOpts.elementWidth = iconW
 	scratchLayoutOpts.elementHeight = iconH
 
 	if groupKey then
+		local effectiveMax = cfg.maxIcons
+		if isBuff then
+			local attachedCount = Merlin.GetAttachedEnchantCount()
+			if attachedCount > 0 then
+				effectiveMax = math.max(1, cfg.maxIcons - attachedCount)
+			end
+		end
 		container:SetAuraGroupEnabled(groupKey, cfg.enabled)
-		container:SetAuraGroupMaxFrameCount(groupKey, cfg.maxIcons)
+		container:SetAuraGroupMaxFrameCount(groupKey, effectiveMax)
 		container:SetAuraGroupSortMethod(
 			groupKey,
 			SORT_METHOD_MAP[cfg.sortMethod] or SORT_METHOD_MAP.DEFAULT,
@@ -495,7 +482,7 @@ local function ApplyContainerConfig(anchor, container, groupKey, cfg, borderColo
 			or CustomAuraContainerItemEnchantmentPlacement.BeforeAuraGroups
 		scratchEnchantLayoutOpts.elementSpacing = isVert and enchStyle.spacingY or enchStyle.spacingX
 		scratchEnchantLayoutOpts.lineSpacing = isVert and enchStyle.spacingX or enchStyle.spacingY
-		scratchEnchantLayoutOpts.groupSpacing = isVert and cfg.spacingY or cfg.spacingX
+		scratchEnchantLayoutOpts.groupSpacing = 0
 		scratchEnchantLayoutOpts.groupLineSpacing = isVert and cfg.spacingX or cfg.spacingY
 		scratchEnchantLayoutOpts.elementWidth = enchW
 		scratchEnchantLayoutOpts.elementHeight = enchH
@@ -507,7 +494,7 @@ local function ApplyContainerConfig(anchor, container, groupKey, cfg, borderColo
 		scratchEnchantLayoutOpts.placement = CustomAuraContainerItemEnchantmentPlacement.BeforeAuraGroups
 		scratchEnchantLayoutOpts.elementSpacing = elemSpacing
 		scratchEnchantLayoutOpts.lineSpacing = lineSpacing
-		scratchEnchantLayoutOpts.groupSpacing = elemSpacing
+		scratchEnchantLayoutOpts.groupSpacing = 0
 		scratchEnchantLayoutOpts.groupLineSpacing = lineSpacing
 		scratchEnchantLayoutOpts.elementWidth = iconW
 		scratchEnchantLayoutOpts.elementHeight = iconH
@@ -579,18 +566,37 @@ function Merlin.UpdateCombatAlpha(inCombat)
 	local combat = (inCombat ~= nil) and inCombat or (UnitAffectingCombat and UnitAffectingCombat("player"))
 	local alpha = combat and 1.0 or Merlin.db.oocAlpha
 	currentCombatAlpha = alpha
-	for _, c in ipairs(primaryContainers) do
-		if c then
-			c:SetAlpha(alpha)
-		end
+	local isDemo = Merlin.IsDemoActive
+	local enchCfg = Merlin.db.enchants
+	local attached = enchCfg and enchCfg.showWeaponEnchants and not enchCfg.detachEnchants
+	local buffsDemo = isDemo and (isDemo("buffs") or (attached and isDemo("enchants")))
+	local debuffsDemo = isDemo and isDemo("debuffs")
+	local externalsDemo = isDemo and isDemo("externals")
+	local enchantsDemo = isDemo and isDemo("enchants")
+
+	if buffsContainer then
+		buffsContainer:SetAlpha(buffsDemo and 0 or alpha)
+	end
+	if debuffsContainer then
+		debuffsContainer:SetAlpha(debuffsDemo and 0 or alpha)
+	end
+	if externalsContainer then
+		externalsContainer:SetAlpha(externalsDemo and 0 or alpha)
+	end
+	if enchantsContainer then
+		enchantsContainer:SetAlpha(enchantsDemo and 0 or alpha)
 	end
 	for _, item in ipairs(soloEnchantItems) do
 		if item.container then
-			item.container:SetAlpha(alpha)
+			item.container:SetAlpha(enchantsDemo and 0 or alpha)
 		end
 	end
 	if Merlin.SetEnchantOverlayAlpha then
-		Merlin.SetEnchantOverlayAlpha(alpha)
+		local overlayDemo = enchantsDemo or (attached and buffsDemo)
+		Merlin.SetEnchantOverlayAlpha(overlayDemo and 0 or alpha)
+	end
+	if isDemo and isDemo() and Merlin.SetDemoAlpha then
+		Merlin.SetDemoAlpha(alpha)
 	end
 end
 
@@ -616,6 +622,30 @@ function Merlin.UpdateMovers()
 	end
 end
 
+function Merlin.CenterGroupHorizontally(cfgKey)
+	if Merlin.IsRestricted() or not Merlin.db then
+		return
+	end
+	local cfg = Merlin.db[cfgKey]
+	if not cfg then
+		return
+	end
+	local anchor = (cfgKey == "buffs" and buffsAnchor)
+		or (cfgKey == "debuffs" and debuffsAnchor)
+		or (cfgKey == "externals" and externalsAnchor)
+		or (cfgKey == "enchants" and enchantsAnchor)
+	local screenW = UIParent and UIParent:GetWidth()
+	if not (anchor and screenW and screenW > 0) then
+		return
+	end
+	local style = (cfgKey == "enchants") and Merlin.GetEnchantStyleConfig() or cfg
+	SizeAnchor(anchor, cfg, nil, style)
+	local anchorW = anchor:GetWidth() or 0
+	cfg.anchorTo = "SCREEN"
+	cfg.x = math.floor(-(screenW - anchorW) / 2 + 0.5)
+	Merlin.RequestRefresh()
+end
+
 function Merlin.RefreshContainers()
 	if Merlin.IsRestricted() then
 		return
@@ -628,6 +658,9 @@ function Merlin.RefreshContainers()
 	ApplySoloEnchants(Merlin.db.enchants)
 	Merlin.UpdateCombatAlpha()
 	Merlin.UpdateMovers()
+	if Merlin.RefreshDemo then
+		Merlin.RefreshDemo()
+	end
 end
 
 function Merlin.InitContainers()
@@ -759,14 +792,15 @@ function Merlin.InitContainers()
 	Merlin.debuffsContainer = debuffsContainer
 	Merlin.externalsContainer = externalsContainer
 	Merlin.enchantsContainer = enchantsContainer
-	primaryContainers[1] = buffsContainer
-	primaryContainers[2] = debuffsContainer
-	primaryContainers[3] = externalsContainer
-	primaryContainers[4] = enchantsContainer
 	Merlin.buffsAnchor = buffsAnchor
 	Merlin.debuffsAnchor = debuffsAnchor
 	Merlin.externalsAnchor = externalsAnchor
 	Merlin.enchantsAnchor = enchantsAnchor
+	Merlin.soloEnchantItems = soloEnchantItems
+	Merlin.GetAnchorPoint = GetAnchorPoint
+	Merlin.GetContainerAttachPoint = GetContainerAttachPoint
+	Merlin.ComputeMaxLineSize = ComputeMaxLineSize
+	Merlin.FlowMoverSlots = FlowMoverSlots
 
 	Merlin.RegisterRefresh(Merlin.RefreshContainers)
 end

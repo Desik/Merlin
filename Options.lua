@@ -150,9 +150,19 @@ local GROWTH_X_OPTS = {
 	{ label = "Left", store = "LEFT" },
 	{ label = "Right", store = "RIGHT" },
 }
+local GROWTH_X_CENTER_OPTS = {
+	{ label = "Left", store = "LEFT" },
+	{ label = "Right", store = "RIGHT" },
+	{ label = "Center", store = "CENTER" },
+}
 local GROWTH_Y_OPTS = {
 	{ label = "Down", store = "DOWN" },
 	{ label = "Up", store = "UP" },
+}
+local GROWTH_Y_CENTER_OPTS = {
+	{ label = "Down", store = "DOWN" },
+	{ label = "Up", store = "UP" },
+	{ label = "Center", store = "CENTER" },
 }
 local SORT_METHOD_OPTS = {
 	{ label = "Default", store = "DEFAULT" },
@@ -691,12 +701,13 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		function(v) Merlin.db[cfgKey].orientation = v end,
 		{ disabledFn = groupedOff }
 	)
-	ly = CreateChoiceRow(leftCol, ly, "Grow X", GROWTH_X_OPTS,
+	local allowCenterGrowth = (cfgKey == "externals" or cfgKey == "enchants")
+	ly = CreateChoiceRow(leftCol, ly, "Grow X", allowCenterGrowth and GROWTH_X_CENTER_OPTS or GROWTH_X_OPTS,
 		function() return Merlin.db[cfgKey].growthX end,
 		function(v) Merlin.db[cfgKey].growthX = v end,
 		{ disabledFn = groupedOff }
 	)
-	ly = CreateChoiceRow(leftCol, ly, "Grow Y", GROWTH_Y_OPTS,
+	ly = CreateChoiceRow(leftCol, ly, "Grow Y", allowCenterGrowth and GROWTH_Y_CENTER_OPTS or GROWTH_Y_OPTS,
 		function() return Merlin.db[cfgKey].growthY end,
 		function(v) Merlin.db[cfgKey].growthY = v end,
 		{ disabledFn = groupedOff }
@@ -728,7 +739,7 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			end,
 			{ noRefresh = true, disabledFn = soloOff }
 		)
-		CreatePairRow(leftCol, ly, "X / Y", -5000, 5000,
+		ly = CreatePairRow(leftCol, ly, "X / Y", -5000, 5000,
 			function()
 				local c = Merlin.db.enchants
 				return c.grouped and c.x or c.slots[selectedEnchantSlot].x
@@ -747,13 +758,42 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			end,
 			detachedOff
 		)
+		local centerBtn = CreateButton(leftCol, "Center", math.floor(COL_W * 0.6), 22, false)
+		centerBtn:SetPoint("TOPRIGHT", 0, ly - 2)
+		UI.tip(centerBtn, "Center horizontally", "Center this group horizontally on screen.")
+		centerBtn:SetScript("OnClick", function(self)
+			if self.disabled or UI.WritesBlocked() then
+				return
+			end
+			if Merlin.CenterGroupHorizontally then
+				Merlin.CenterGroupHorizontally("enchants")
+				ShowStatus("Enchants centered horizontally.")
+			end
+		end)
+		RegisterRefreshFn(function()
+			centerBtn:SetDisabled(groupedOff())
+		end)
 	else
-		CreatePairRow(leftCol, ly, "X / Y", -5000, 5000,
+		ly = CreatePairRow(leftCol, ly, "X / Y", -5000, 5000,
 			function() return Merlin.db[cfgKey].x end,
 			function(v) Merlin.db[cfgKey].x = v end,
 			function() return Merlin.db[cfgKey].y end,
 			function(v) Merlin.db[cfgKey].y = v end
 		)
+		if cfgKey == "externals" then
+			local centerBtn = CreateButton(leftCol, "Center", math.floor(COL_W * 0.6), 22, false)
+			centerBtn:SetPoint("TOPRIGHT", 0, ly - 2)
+			UI.tip(centerBtn, "Center horizontally", "Center this group horizontally on screen.")
+			centerBtn:SetScript("OnClick", function(self)
+				if self.disabled or UI.WritesBlocked() then
+					return
+				end
+				if Merlin.CenterGroupHorizontally then
+					Merlin.CenterGroupHorizontally("externals")
+					ShowStatus("Externals centered horizontally.")
+				end
+			end)
+		end
 	end
 
 	-- Right column: Text (font + timer) + Stacks & cooldown (+ Dispel badge / Enchant behavior)
@@ -912,12 +952,31 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		)
 	end
 
-	-- Footer row: Reset position (left) aligned with Profile selector + Copy Default (right)
-	local resetOne = CreateArmedButton(leftCol, "Reset position", 132, function()
+	-- Footer row: Reset position + Demo (left) aligned with Profile selector + Copy Default (right)
+	local resetOne = CreateArmedButton(leftCol, "Reset position", 120, function()
 		Merlin.ResetGroupPosition(cfgKey)
 		ShowStatus(titleText .. " position reset.")
 	end)
 	resetOne:SetPoint("BOTTOMLEFT", 0, 2)
+
+	local demoBtn = CreateButton(leftCol, "Demo", COL_W - 124, 24, false)
+	demoBtn:SetPoint("LEFT", resetOne, "RIGHT", 4, 0)
+	UI.tip(demoBtn, "Demo " .. titleText:lower(), "Show live sample auras for " .. titleText:lower() .. ".")
+	demoBtn:SetScript("OnClick", function()
+		if UI.WritesBlocked() then
+			return
+		end
+		if Merlin.ToggleDemo then
+			Merlin.ToggleDemo(cfgKey)
+			local on = Merlin.IsDemoActive and Merlin.IsDemoActive(cfgKey)
+			ShowStatus(titleText .. (on and " demo enabled." or " demo disabled."))
+		end
+	end)
+	RegisterRefreshFn(function()
+		local active = Merlin.IsDemoActive and Merlin.IsDemoActive(cfgKey) or false
+		demoBtn:SetActive(active)
+		demoBtn:SetTextColor(active and T.accent or T.text)
+	end)
 
 	local profileBtn = CreateButton(rightCol, "Profile: Default", 132, 24, false)
 	profileBtn:SetPoint("BOTTOMRIGHT", 0, 2)
@@ -1137,22 +1196,26 @@ local function BuildSettingsPage(main)
 		Merlin.db.iconZoom = def.iconZoom
 		ApplyWindowOpacity()
 	end)
-	ly = CreateSliderRow(leftCol, ly, "Window alpha", 0.5, 1.0, 0.02,
-		function() return Merlin.db.windowOpacity end,
+	ly = CreateSliderRow(leftCol, ly, "Window alpha", 50, 100, 1,
+		function() return math.floor((Merlin.db.windowOpacity or 0.94) * 100 + 0.5) end,
 		function(v)
-			Merlin.db.windowOpacity = v
+			Merlin.db.windowOpacity = v / 100
 			ApplyWindowOpacity()
 		end,
-		function(v) return ("%d%%"):format(v * 100 + 0.5) end,
-		{ isPercent = true, noRefresh = true }
-	)
-	ly = CreateSliderRow(leftCol, ly, "Icon zoom", 0.0, 0.15, 0.01,
-		function() return Merlin.db.iconZoom end,
-		function(v) Merlin.db.iconZoom = v end,
-		function(v) return ("%d%%"):format(v * 100 + 0.5) end,
-		{ isPercent = true }
+		{ noRefresh = true }
 	)
 	local hasMasque = LibStub and LibStub("Masque", true) ~= nil
+	local function MasqueActive()
+		if Merlin.IsMasqueActive then
+			return Merlin.IsMasqueActive()
+		end
+		return hasMasque and Merlin.db.useMasque
+	end
+	ly = CreateSliderRow(leftCol, ly, "Icon zoom", 0, 15, 1,
+		function() return math.floor((Merlin.db.iconZoom or 0.08) * 100 + 0.5) end,
+		function(v) Merlin.db.iconZoom = v / 100 end,
+		{ disabledFn = MasqueActive }
+	)
 	ly = CreateCheckRow(leftCol, ly, "Use Masque",
 		function() return Merlin.db.useMasque end,
 		function(v)
@@ -1182,11 +1245,9 @@ local function BuildSettingsPage(main)
 		function() return Merlin.db.allowCancel end,
 		function(v) Merlin.db.allowCancel = v end
 	)
-	ly = CreateSliderRow(leftCol, ly, "OOC alpha", 0.0, 1.0, 0.05,
-		function() return Merlin.db.oocAlpha end,
-		function(v) Merlin.db.oocAlpha = v end,
-		function(v) return ("%d%%"):format(v * 100 + 0.5) end,
-		{ isPercent = true }
+	ly = CreateSliderRow(leftCol, ly, "OOC alpha", 0, 100, 5,
+		function() return math.floor((Merlin.db.oocAlpha or 1.0) * 100 + 0.5) end,
+		function(v) Merlin.db.oocAlpha = v / 100 end
 	)
 
 	ly = ly - 8
@@ -1238,16 +1299,10 @@ local function BuildSettingsPage(main)
 	)
 
 	-- Icon border (all groups). Masque skins draw their own borders.
-	local function MasqueOwnsBorders()
-		if Merlin.IsMasqueActive then
-			return Merlin.IsMasqueActive()
-		end
-		return hasMasque and Merlin.db.useMasque
-	end
 	local function BorderOff()
-		return MasqueOwnsBorders() or Merlin.db.borderSize <= 0
+		return MasqueActive() or Merlin.db.borderSize <= 0
 	end
-	ry = ry - 8
+	ry = ry - 6
 	ry = CreateSection(rightCol, ry, "Border", function()
 		local def = Merlin.defaults
 		Merlin.db.borderTexture = def.borderTexture
@@ -1268,13 +1323,13 @@ local function BuildSettingsPage(main)
 				Merlin.db.borderSize = Merlin.defaults.borderSize
 			end
 		end,
-		{ ctrlW = COL_W - 56, disabledFn = MasqueOwnsBorders }
+		{ ctrlW = COL_W - 56, disabledFn = MasqueActive }
 	)
 	ry = CreateSliderRow(rightCol, ry, "Size", 0, Merlin.BORDER_SIZE_MAX, 1,
 		function() return Merlin.db.borderSize end,
 		function(v) Merlin.db.borderSize = v end,
 		function(v) return v == 0 and "Off" or ("%dpx"):format(v) end,
-		{ disabledFn = MasqueOwnsBorders }
+		{ disabledFn = MasqueActive }
 	)
 	ry = CreateSliderRow(rightCol, ry, "Inset", -8, 8, 1,
 		function() return Merlin.db.borderInset end,
@@ -1282,11 +1337,10 @@ local function BuildSettingsPage(main)
 		function(v) return v > 0 and ("+%d"):format(v) or tostring(v) end,
 		{ disabledFn = BorderOff, tip = "Positive moves the border inward, negative outward" }
 	)
-	ry = CreateSliderRow(rightCol, ry, "Opacity", 0.0, 1.0, 0.05,
-		function() return Merlin.db.borderAlpha end,
-		function(v) Merlin.db.borderAlpha = v end,
-		function(v) return ("%d%%"):format(v * 100 + 0.5) end,
-		{ isPercent = true, disabledFn = BorderOff }
+	ry = CreateSliderRow(rightCol, ry, "Opacity", 0, 100, 5,
+		function() return math.floor((Merlin.db.borderAlpha or 1.0) * 100 + 0.5) end,
+		function(v) Merlin.db.borderAlpha = v / 100 end,
+		{ disabledFn = BorderOff }
 	)
 
 	if Merlin.IsPriest() then
@@ -1306,7 +1360,7 @@ local function BuildSettingsPage(main)
 		)
 	end
 
-	ry = ry - 10
+	ry = ry - 6
 	ry = CreateSection(rightCol, ry, "Profiles & reset")
 	local resetPosBtn = CreateArmedButton(rightCol, "Reset all positions", COL_W, function()
 		Merlin.ResetPositions()
@@ -1327,7 +1381,7 @@ local function BuildSettingsPage(main)
 		ShowStatus("Profile reset to defaults.")
 	end)
 	resetProfileBtn:SetPoint("TOPLEFT", 0, ry)
-	ry = ry - 32
+	ry = ry - 34
 
 	ry = CreateSection(rightCol, ry, "Import / Export")
 	ry = CreateChoiceRow(rightCol, ry, "Target", GetIOTargetOptions,
@@ -1346,6 +1400,15 @@ local function BuildSettingsPage(main)
 	importBtn:SetPoint("LEFT", exportBtn, "RIGHT", 5, 0)
 	importBtn:SetScript("OnClick", function()
 		OpenIODialog("IMPORT", ioTarget)
+	end)
+
+	local reloadBtn = UI.reloadButton(rightCol, "Reload UI", 104, 22)
+	reloadBtn:SetPoint("BOTTOMRIGHT", 0, 2)
+	reloadBtn:SetTextColor(T.accent)
+	UI.tip(reloadBtn, "Reload UI", "Some changed settings require a UI reload to take effect.")
+	reloadBtn:Hide()
+	RegisterRefreshFn(function()
+		reloadBtn:SetShown(Merlin.NeedsReload and Merlin.NeedsReload() or false)
 	end)
 
 	buildingPageKey = nil

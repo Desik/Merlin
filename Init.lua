@@ -71,11 +71,11 @@ Merlin.defaults = {
 	fontOutline = "OUTLINE",
 	buffs = {
 		enabled = true,
-		size = 34,
-		perRow = 12,
-		maxIcons = 32,
-		spacingX = 4,
-		spacingY = 16,
+		size = 36,
+		perRow = 11,
+		maxIcons = 40,
+		spacingX = 5,
+		spacingY = 25,
 		orientation = "HORIZONTAL",
 		growthX = "LEFT",
 		growthY = "DOWN",
@@ -87,67 +87,67 @@ Merlin.defaults = {
 		durationFormat = "SMART",
 		showDecimals = false,
 		colorDurationByTime = true,
-		durationFontSize = 11,
+		durationFontSize = 14,
 		durationAnchor = "BELOW",
 		durationOffsetX = 0,
 		durationOffsetY = -2,
 		showCount = true,
-		countFontSize = 11,
+		countFontSize = 14,
 		countAnchor = "TOPRIGHT",
-		countOffsetX = -1,
-		countOffsetY = -1,
+		countOffsetX = 2,
+		countOffsetY = 2,
 		showCooldownSwipe = false,
 		reverseCooldownSwipe = true,
 		anchorTo = "SCREEN",
-		x = -210,
+		x = -240,
 		y = -20,
 	},
 	debuffs = {
 		enabled = true,
 		size = 38,
-		perRow = 8,
-		maxIcons = 16,
-		spacingX = 4,
-		spacingY = 16,
+		perRow = 10,
+		maxIcons = 10,
+		spacingX = 8,
+		spacingY = 20,
 		orientation = "HORIZONTAL",
 		growthX = "LEFT",
 		growthY = "DOWN",
 		sortMethod = "DEFAULT",
 		sortDirection = "NORMAL",
-		showDispelIcon = false,
-		dispelIconStyle = "DIAMOND",
-		dispelIconAnchor = "TOPLEFT",
-		dispelIconSize = 14,
+		showDispelIcon = true,
+		dispelIconStyle = "BLIZZARD",
+		dispelIconAnchor = "BOTTOMLEFT",
+		dispelIconSize = 17,
 		fontName = "Default",
 		fontOutline = "OUTLINE",
 		showDuration = true,
 		durationFormat = "SMART",
 		showDecimals = true,
 		colorDurationByTime = true,
-		durationFontSize = 12,
+		durationFontSize = 14,
 		durationAnchor = "BELOW",
 		durationOffsetX = 0,
 		durationOffsetY = -2,
 		showCount = true,
-		countFontSize = 12,
-		countAnchor = "TOPRIGHT",
+		countFontSize = 18,
+		countAnchor = "CENTER",
 		countOffsetX = -1,
-		countOffsetY = -1,
+		countOffsetY = 20,
 		showCooldownSwipe = false,
 		reverseCooldownSwipe = true,
 		anchorTo = "SCREEN",
-		x = -210,
-		y = -150,
+		x = -240,
+		y = -165,
 	},
 	externals = {
 		enabled = true,
-		size = 42,
-		perRow = 4,
-		maxIcons = 6,
+		size = 38,
+		perRow = 10,
+		maxIcons = 8,
 		spacingX = 6,
 		spacingY = 16,
 		orientation = "HORIZONTAL",
-		growthX = "LEFT",
+		growthX = "CENTER",
 		growthY = "DOWN",
 		sortMethod = "DEFAULT",
 		sortDirection = "NORMAL",
@@ -157,7 +157,7 @@ Merlin.defaults = {
 		durationFormat = "SMART",
 		showDecimals = true,
 		colorDurationByTime = true,
-		durationFontSize = 13,
+		durationFontSize = 16,
 		durationAnchor = "CENTER",
 		durationOffsetX = 0,
 		durationOffsetY = 0,
@@ -169,15 +169,15 @@ Merlin.defaults = {
 		showCooldownSwipe = true,
 		reverseCooldownSwipe = true,
 		anchorTo = "SCREEN",
-		x = -210,
-		y = -290,
+		x = -787,
+		y = -165,
 	},
 	enchants = {
 		enabled = true,
 		showWeaponEnchants = true,
 		detachEnchants = false,
 		enchantPlacement = "BEFORE",
-		grouped = false,
+		grouped = true,
 		followBuffsStyle = true,
 		useEnchantIcon = true,
 		size = 36,
@@ -196,31 +196,31 @@ Merlin.defaults = {
 		durationFormat = "SMART",
 		showDecimals = false,
 		colorDurationByTime = true,
-		durationFontSize = 11,
+		durationFontSize = 14,
 		durationAnchor = "BELOW",
 		durationOffsetX = 0,
 		durationOffsetY = -2,
 		showCount = true,
-		countFontSize = 11,
-		countAnchor = "TOPRIGHT",
+		countFontSize = 15,
+		countAnchor = "CENTER",
 		countOffsetX = -1,
-		countOffsetY = -1,
+		countOffsetY = 20,
 		showCooldownSwipe = false,
 		reverseCooldownSwipe = true,
 		anchorTo = "SCREEN",
-		x = -210,
-		y = -410,
+		x = -240,
+		y = -250,
 		slots = {
-			mh = { x = -210, y = -410 },
-			oh = { x = -270, y = -410 },
-			ranged = { x = -330, y = -410 },
+			mh = { x = -240, y = -250 },
+			oh = { x = -300, y = -250 },
+			ranged = { x = -360, y = -250 },
 		},
 	},
 }
 
 local VALID_ORIENTATION = { HORIZONTAL = true, VERTICAL = true }
-local VALID_GROWTH_X = { LEFT = true, RIGHT = true }
-local VALID_GROWTH_Y = { DOWN = true, UP = true }
+local VALID_GROWTH_X = { LEFT = true, RIGHT = true, CENTER = true }
+local VALID_GROWTH_Y = { DOWN = true, UP = true, CENTER = true }
 local VALID_SORT_METHOD = { DEFAULT = true, EXPIRATION = true, NAME = true, INDEX = true }
 local VALID_SORT_DIR = { NORMAL = true, REVERSE = true }
 local VALID_ENCHANT_PLACE = { BEFORE = true, AFTER = true }
@@ -834,6 +834,51 @@ function Merlin.ImportProfile(str, target)
 	return true
 end
 
+local function IsSquareMinimap()
+	local fn = _G.GetMinimapShape
+	if type(fn) == "function" then
+		local ok, shape = pcall(fn)
+		if ok and type(shape) == "string" and shape:upper() == "SQUARE" then
+			return true
+		end
+	end
+	return false
+end
+
+local function GetDefaultRightEdgeX()
+	return IsSquareMinimap() and -215 or -240
+end
+
+local function ComputeDefaultGroupX(cfgKey, cfg)
+	if cfgKey == "externals" then
+		local screenW = UIParent and UIParent:GetWidth()
+		if screenW and screenW > 0 then
+			local count = math.min(cfg.maxIcons, cfg.perRow * 2)
+			local cols = math.min(count, cfg.perRow)
+			local totalW = cols * cfg.size + math.max(0, cols - 1) * cfg.spacingX
+			return math.floor(-(screenW - math.max(totalW, 32)) / 2 + 0.5)
+		end
+		return Merlin.defaults.externals.x
+	end
+	return GetDefaultRightEdgeX()
+end
+
+local function ApplyDefaultPositions(targetDb)
+	local baseX = GetDefaultRightEdgeX()
+	for _, key in ipairs(GROUP_ORDER) do
+		local def = Merlin.defaults[key]
+		local dst = targetDb[key]
+		dst.anchorTo = def.anchorTo
+		dst.x = ComputeDefaultGroupX(key, dst)
+		dst.y = def.y
+		if def.slots and dst.slots then
+			dst.slots.mh.x, dst.slots.mh.y = baseX, def.slots.mh.y
+			dst.slots.oh.x, dst.slots.oh.y = baseX - 60, def.slots.oh.y
+			dst.slots.ranged.x, dst.slots.ranged.y = baseX - 120, def.slots.ranged.y
+		end
+	end
+end
+
 function Merlin.ResetProfile()
 	if Merlin.IsRestricted() then
 		Merlin.Print("Cannot reset profile in combat or restricted instance.")
@@ -841,6 +886,7 @@ function Merlin.ResetProfile()
 	end
 	MerlinDB = {}
 	InitializeDatabase()
+	ApplyDefaultPositions(MerlinDB)
 	if Merlin.SyncOptionsTheme then
 		Merlin.SyncOptionsTheme()
 	end
@@ -926,6 +972,13 @@ end
 
 function Merlin.GetIconDimensions(cfg)
 	return cfg.size, cfg.size
+end
+
+function Merlin.NeedsReload()
+	if not (Merlin.db and Merlin.sessionUseMasque ~= nil) then
+		return false
+	end
+	return Merlin.db.useMasque ~= Merlin.sessionUseMasque
 end
 
 function Merlin.IsPriest()
@@ -1121,14 +1174,15 @@ function Merlin.ResetGroupPosition(cfgKey)
 	if not def then
 		return
 	end
-	Merlin.db[cfgKey].anchorTo = def.anchorTo
-	Merlin.db[cfgKey].x = def.x
-	Merlin.db[cfgKey].y = def.y
-	if def.slots and Merlin.db[cfgKey].slots then
-		for slotKey, slotDef in pairs(def.slots) do
-			Merlin.db[cfgKey].slots[slotKey].x = slotDef.x
-			Merlin.db[cfgKey].slots[slotKey].y = slotDef.y
-		end
+	local dst = Merlin.db[cfgKey]
+	local baseX = GetDefaultRightEdgeX()
+	dst.anchorTo = def.anchorTo
+	dst.x = ComputeDefaultGroupX(cfgKey, dst)
+	dst.y = def.y
+	if def.slots and dst.slots then
+		dst.slots.mh.x, dst.slots.mh.y = baseX, def.slots.mh.y
+		dst.slots.oh.x, dst.slots.oh.y = baseX - 60, def.slots.oh.y
+		dst.slots.ranged.x, dst.slots.ranged.y = baseX - 120, def.slots.ranged.y
 	end
 	Merlin.RequestRefresh()
 end
@@ -1138,18 +1192,7 @@ function Merlin.ResetPositions()
 		Merlin.Print("Cannot reset positions in combat or restricted instance.")
 		return
 	end
-	for _, key in ipairs(GROUP_ORDER) do
-		local def = Merlin.defaults[key]
-		Merlin.db[key].anchorTo = def.anchorTo
-		Merlin.db[key].x = def.x
-		Merlin.db[key].y = def.y
-		if def.slots and Merlin.db[key].slots then
-			for slotKey, slotDef in pairs(def.slots) do
-				Merlin.db[key].slots[slotKey].x = slotDef.x
-				Merlin.db[key].slots[slotKey].y = slotDef.y
-			end
-		end
-	end
+	ApplyDefaultPositions(Merlin.db)
 	Merlin.RequestRefresh()
 	Merlin.Print("Positions reset to defaults.")
 end
@@ -1157,7 +1200,9 @@ end
 -- Slash command: /merlin
 SLASH_MERLIN1 = "/merlin"
 SlashCmdList.MERLIN = function(input)
-	local cmd = (input or ""):match("^%s*(%S*)"):lower()
+	local raw = (input or ""):match("^%s*(.-)%s*$")
+	local cmd, rest = raw:match("^(%S*)%s*(.*)$")
+	cmd = (cmd or ""):lower()
 	if cmd == "" or cmd == "config" or cmd == "options" then
 		if Merlin.ToggleOptions then
 			Merlin.ToggleOptions()
@@ -1176,6 +1221,17 @@ SlashCmdList.MERLIN = function(input)
 		Merlin.Print("Movers locked.")
 	elseif cmd == "reset" then
 		Merlin.ResetPositions()
+	elseif cmd == "demo" then
+		if Merlin.ToggleDemo then
+			local arg = (rest or ""):lower()
+			if arg == "on" or arg == "1" then
+				Merlin.SetDemoMode(true)
+			elseif arg == "off" or arg == "0" then
+				Merlin.SetDemoMode(false)
+			else
+				Merlin.ToggleDemo()
+			end
+		end
 	else
 		Merlin.Print("/merlin — toggle options | unlock | lock | reset")
 	end
@@ -1196,6 +1252,8 @@ local RUNTIME_EVENTS = {
 local WEAPON_INV_SLOTS = { [16] = true, [17] = true, [18] = true }
 local enchantRefreshScheduled = false
 local restrictionCheckScheduled = false
+local lastAttachedEnchantCount
+local pendingFirstTimeLayout = false
 
 local function RequestEnchantRefresh()
 	if enchantRefreshScheduled then
@@ -1206,6 +1264,13 @@ local function RequestEnchantRefresh()
 		enchantRefreshScheduled = false
 		if Merlin.RefreshEnchantIcons then
 			Merlin.RefreshEnchantIcons()
+		end
+		if Merlin.GetAttachedEnchantCount then
+			local count = Merlin.GetAttachedEnchantCount()
+			if count ~= lastAttachedEnchantCount then
+				lastAttachedEnchantCount = count
+				Merlin.RequestRefresh()
+			end
 		end
 	end)
 end
@@ -1219,13 +1284,19 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		if arg1 ~= addonName then
 			return
 		end
+		pendingFirstTimeLayout = (type(MerlinDB) ~= "table") or (next(MerlinDB) == nil)
 		InitializeDatabase()
 		events:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
 		if not Merlin.db then
+			pendingFirstTimeLayout = (type(MerlinDB) ~= "table") or (next(MerlinDB) == nil)
 			InitializeDatabase()
 		else
 			Merlin.ResolveGroupScopes()
+		end
+		if pendingFirstTimeLayout then
+			pendingFirstTimeLayout = false
+			ApplyDefaultPositions(MerlinDB)
 		end
 		GetLSM()
 		if Merlin.SuppressBlizzardAuras then
@@ -1244,8 +1315,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		events:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
 		events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 		Merlin.initialized = true
+		Merlin.sessionUseMasque = Merlin.db and Merlin.db.useMasque
 		Merlin.RequestRefresh()
 	elseif event == "PLAYER_REGEN_DISABLED" then
+		if Merlin.SetDemoMode and Merlin.IsDemoActive and Merlin.IsDemoActive() then
+			Merlin.SetDemoMode(false, true)
+		end
 		if Merlin.UpdateCombatAlpha then
 			Merlin.UpdateCombatAlpha(true)
 		end
@@ -1290,6 +1365,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		C_Timer.After(0, function()
 			restrictionCheckScheduled = false
 			if Merlin.IsRestricted() then
+				if Merlin.SetDemoMode and Merlin.IsDemoActive and Merlin.IsDemoActive() then
+					Merlin.SetDemoMode(false, true)
+				end
 				if Merlin.db and not Merlin.db.locked then
 					Merlin.db.locked = true
 					if Merlin.UpdateMovers then

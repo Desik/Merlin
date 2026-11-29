@@ -480,7 +480,16 @@ local function GetStaticBorderColor(kind)
 end
 
 local function ApplyMasqueBorderColor(skin)
-	if not (skin and skin.border and skin.kind ~= "debuff" and Merlin.CanAccessObject(skin.border)) then
+	if not (skin and skin.border and Merlin.CanAccessObject(skin.border)) then
+		return
+	end
+	if skin.customBorderColor then
+		local c = skin.customBorderColor
+		skin.border:SetVertexColor(c[1], c[2], c[3], 1)
+		skin.border:Show()
+		return
+	end
+	if skin.kind == "debuff" then
 		return
 	end
 	local c = GetStaticBorderColor(skin.kind)
@@ -553,6 +562,68 @@ local function ApplyMasqueSkin(skin, width, height)
 	if not skin.blocked then
 		skin.dirty = false
 		skin.needsPostSync = false
+	end
+end
+
+local function GetMasqueGroupName(kind)
+	if kind == "debuff" then
+		return "Debuffs"
+	elseif kind == "external" then
+		return "External Defensives"
+	elseif kind == "enchant" or kind == "enchant_detached" then
+		return "Weapon Enchants"
+	end
+	return "Buffs"
+end
+
+function Merlin.RegisterDemoMasqueButton(kind, button, host, icon, cooldown, width, height)
+	local group = GetMasqueGroup(GetMasqueGroupName(kind))
+	if not (group and not (group.db and group.db.Disabled)) then
+		return nil
+	end
+	local masqueBorder
+	if kind == "debuff" or kind == "enchant" or kind == "enchant_detached" or kind == "external" then
+		masqueBorder = host:CreateTexture(nil, "OVERLAY")
+		masqueBorder:SetAllPoints(host)
+	end
+	local skin = {
+		host = host,
+		button = button,
+		group = group,
+		icon = icon,
+		cooldown = cooldown,
+		border = masqueBorder,
+		kind = kind,
+		width = width,
+		height = height,
+		dirty = true,
+	}
+	host.GetSize = function()
+		return skin.width, skin.height
+	end
+	masqueSkins[#masqueSkins + 1] = skin
+	masqueSkinByHost[host] = skin
+	local groupList = masqueSkinsByGroup[group]
+	groupList[#groupList + 1] = skin
+	ApplyMasqueSkin(skin, width, height)
+	return skin
+end
+
+function Merlin.UpdateDemoMasqueButton(skin, width, height, borderColor)
+	if not skin then
+		return
+	end
+	skin.customBorderColor = borderColor
+	if width ~= skin.width or height ~= skin.height then
+		skin.dirty = true
+	end
+	if skin.dirty and not Merlin.IsRestricted() then
+		ApplyMasqueSkin(skin, width, height)
+	elseif skin.needsPostSync then
+		skin.needsPostSync = false
+		ApplyMasqueBorderColor(skin)
+	else
+		ApplyMasqueBorderColor(skin)
 	end
 end
 
