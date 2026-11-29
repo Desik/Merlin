@@ -1,65 +1,59 @@
-<p align="center">
-  <img src=".github/merlin-logo.png" alt="Merlin" width="200">
-</p>
+# Merlin
 
-# Merlin - Native Player Buffs & Debuffs for WoW Forever
+![Merlin. Your auras, your way. Player auras for WoW Forever.](.github/showcase/merlin-banner.png)
 
-**Merlin** is a lightweight, standalone replacement for Blizzard's player buffs, debuffs, external defensives, and weapon enchantments, built natively on Forever's `CustomAuraContainerTemplate` and `CustomAuraButton` architecture.
+Merlin replaces your player buffs, debuffs, external defensives, and temporary weapon enchantments in **World of Warcraft Forever**. Give each group its own place on your screen and preview how it will look as you adjust it.
 
-Because aura icons, durations, stack counts, cooldown swipes, dispel borders, tooltips, and in-combat right-click buff cancellation are driven directly by the Forever client, Merlin stays responsive, predictable, and combat-safe across encounters and PvP without ever reading restricted aura data.
+[Download on CurseForge](https://www.curseforge.com/wow/addons/merlin) · Open with `/merlin`
 
-## Core Features
+## Buffs and debuffs on screen
 
-### Four Dedicated Aura Groups
+![Layout mockup with buffs and color-coded debuffs stacked to the left of Mapita's square minimap.](.github/showcase/buffs-debuffs-stacked.png)
 
-- **Buffs** — Replaces Blizzard's default `BuffFrame` with customizable sizing, wrapping, sorting, growth directions, and optional attached weapon enchantments (placed before or after buffs).
-- **Debuffs** — Replaces Blizzard's `DebuffFrame` aura display while leaving `DeadlyDebuffFrame` intact. Supports live dispel-type border coloring (*Physical/None, Magic, Curse, Disease, Poison, Bleed*) and an optional native dispel-type corner badge.
-- **Externals** — Dedicated movable bar for external defensive buffs (`ExternalDefensivesFrame` replacement).
-- **Weapon Enchants** — Tracks Main Hand, Off Hand, and Ranged temporary weapon enchantments (poisons, stones, oils, imbues, spellstones, firestones). Keep them attached to Buffs, detach them into a single grouped bar, or split them into three independent movable slots — with optional enchant-specific icons instead of weapon textures.
+![Layout mockup with buffs to the left of Mapita's square minimap and debuffs aligned below it.](.github/showcase/buffs-debuffs-centered.png)
 
-### Layout, Timers & Visual Polish
+*Mock gameplay layouts with sample auras.* Both examples use Mapita's square minimap. Stack both groups beside it or move debuffs below it.
 
-- **Flexible Layout:** Horizontal or vertical orientation, X/Y growth directions, icons per row, max icon limits, and X/Y spacing.
-- **Native Sorting:** Sort by Default, Duration, Name, or Index (Normal or Reverse).
-- **Flexible Anchoring:** Anchor any group to the **Screen**, **Minimap**, or **Buffs**, drag movers interactively with `/merlin unlock`, or fine-tune exact X/Y offsets.
-- **Duration Formatting:** Six timer styles (`Smart`, `Compact`, `Detailed`, `Clock`, `Decimal`, `Blizzard`), sub-10s tenths (`Decimals`), three rounding modes (`Nearest`, `Ceiling 90m`, `Round up`), and custom **Warn** / **Urgent** colors and thresholds.
-- **Typography & Frames:** SharedMedia font support, outline modes, custom timer and stack text anchors/offsets, optional normal or reverse cooldown swipes, `0–3 px` pixel-snapped borders, icon zoom, and **Out-of-Combat Alpha** fading.
-- **Optional Masque Support:** Separate Masque skinning groups for **Buffs**, **Debuffs**, **External Defensives**, and **Weapon Enchants**.
+## Four groups, laid out your way
 
-### Profiles, Presets & Sharing
+![Merlin aura icons with buff timers, color-coded debuffs, external defensives, and weapon enchants.](.github/showcase/aura-groups.png)
 
-- **Live Preview Strip:** Every group tab previews sample icons, durations, stacks, borders, swipes, and dispel badges as you configure it.
-- **Per-Group Profile Overrides:** Assign any group independently to **Default**, **Role** (`Tank` / `Healer` / `DPS`), or **Class**. Switching back to **Default** preserves your Role and Class overrides so you can switch back anytime without losing customization.
-- **Import & Export:** Share full profiles, defaults, role overrides, or class overrides via compact `!MERLIN1!` strings.
+- **Buffs** · Arrange icons in rows or columns and sort by duration, name, or index.
+- **Debuffs** · Read dispel types from colored borders and optional corner badges.
+- **Externals** · Give incoming defensive buffs their own movable group.
+- **Weapon enchants** · Keep temporary enchants beside your buffs, move them as a group, or position the main-hand, off-hand, and ranged slots independently.
 
-## Installation
+Use `/merlin unlock` to drag the groups. Anchor them to the screen, minimap, or buffs where available, then fine-tune offsets, spacing, and growth direction.
 
-**Addon manager:** Install Merlin from [CurseForge](https://www.curseforge.com/wow/addons) using the CurseForge app or any compatible addon manager.
+![Merlin in move mode, with separate drag areas for Buffs, Debuffs, Externals, and Weapon Enchants.](.github/showcase/aura-movers.png)
 
-**Manual:**
+## See your changes as you make them
 
-1. Download the latest `Merlin-vX.Y.Z.zip` from the [Releases](../../releases) page.
-2. Extract the `Merlin` folder into `World of Warcraft/_forever_/Interface/AddOns/`.
-3. Restart the game or run `/reload`.
+![The Merlin Debuffs tab with a live sample strip, dispel badges, timer formatting, and layout controls.](.github/showcase/debuffs-preview.png)
 
-## Slash Commands
+The preview strip updates as you change icon size, timer and stack text, cooldown swipes, and dispel badges. Pick from six timer formats and set warning colors, countdown thresholds, and sub-10-second decimals. Forever's native aura buttons handle the actual effects, tooltips, and right-click buff cancellation.
+
+## Set up different layouts for different roles
+
+![Merlin Settings with border and timer colors, profile reset controls, and import and export buttons.](.github/showcase/settings-preview.png)
+
+Pick **Default**, **Role**, or **Class** independently for each group. For example, give your healer a prominent Debuffs group while keeping your usual Buffs layout. Share a full setup or just selected overrides with `!MERLIN1!` import and export strings.
+
+## Get started
+
+Install Merlin for **WoW Forever 1.60.1+** using the CurseForge app, or download the ZIP from [CurseForge Files](https://www.curseforge.com/wow/addons/merlin/files) and extract the `Merlin` folder into `World of Warcraft/_forever_/Interface/AddOns/`. Restart the game or run `/reload`.
 
 | Command | Action |
 | --- | --- |
-| `/merlin` | Open or close the configuration panel (also `/merlin config`, `/merlin options`). |
-| `/merlin unlock` | Unlock draggable aura movers (also `/merlin move`). |
-| `/merlin lock` | Lock aura movers. |
-| `/merlin reset` | Reset all group positions to defaults. |
+| `/merlin` | Open or close settings. |
+| `/merlin unlock` | Show draggable group movers. |
+| `/merlin lock` | Lock the groups. |
+| `/merlin reset` | Reset group positions. |
 
-> **Note:** Moving frames and opening settings are restricted during combat, boss encounters, and PvP matches; changes refresh automatically once restrictions clear.
+Settings and movers are available outside combat, boss encounters, and PvP matches. Optional **Masque** support adds per-group skins (enable **Use Masque** under **Settings → Appearance**, then reload). **LibSharedMedia-3.0** adds font choices.
 
-## Requirements & Optional Addons
+## Inspiration
 
-- **Game Version:** World of Warcraft **Forever 1.60.1+** (`Interface: 16001`)
-- **Optional:**
-  - **Masque** — custom button skins (toggle under **Settings → Appearance → Use Masque**; requires `/reload`).
-  - **LibSharedMedia-3.0** — additional fonts for duration and stack text.
+Merlin is named for the small falcon, a nod to Tomber’s Raven. Both of Tomber’s player aura addons inspired Merlin. [Raven](https://www.curseforge.com/wow/addons/raven) · [Bufflehead](https://www.curseforge.com/wow/addons/bufflehead)
 
-## License
-
-Merlin is released under the [MIT License](LICENSE).
+The configuration screenshots show Merlin’s built-in sample auras in the Forever emulator. Licensed under the [MIT License](LICENSE).
