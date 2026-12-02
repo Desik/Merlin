@@ -1,0 +1,40 @@
+The Lua files in this directory are unmodified embeds from the upstream
+LibDBIcon-1.0 v12.1.2 release (r167).
+https://www.curseforge.com/wow/addons/libdbicon-1-0/files/9278071
+
+LibDBIcon-1.0 (minor 57) is by Funkeh, with credits to Rabbit and copystring.
+The upstream project documents embedding and lists Ace3 Style BSD; the
+release TOC lists All Rights Reserved.
+https://www.wowace.com/projects/libdbicon-1-0
+
+LibDataBroker-1.1 (minor 4) is by tekkub and contributors. The upstream
+project lists All Rights Reserved and directs addon authors to hard-embed it.
+https://www.curseforge.com/wow/addons/libdatabroker-1-1
+
+LibStub (minor 2) is public domain, as stated in its source.
+
+CallbackHandler-1.0 (minor 8) is distributed under the BSD license below.
+https://www.wowace.com/projects/callbackhandler
+
+Copyright (c) 2008, Hendrik "nevcairiel" Leppkes <h.leppkes@gmail.com>
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
