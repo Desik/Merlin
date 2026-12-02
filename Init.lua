@@ -756,7 +756,7 @@ function Merlin.ImportProfile(str, target)
 	if target == "FULL" then
 		local keepLocked = MerlinDB and MerlinDB.locked
 		local keepNav = MerlinDB and MerlinDB.navCollapsed
-		local fresh = { locked = keepLocked, navCollapsed = keepNav }
+		local fresh = { locked = keepLocked, navCollapsed = keepNav, minimap = MerlinDB and MerlinDB.minimap }
 		if type(payload.global) == "table" then
 			for _, k in ipairs(EXPORT_GLOBAL_KEYS) do
 				if payload.global[k] ~= nil then
@@ -884,7 +884,7 @@ function Merlin.ResetProfile()
 		Merlin.Print("Cannot reset profile in combat or restricted instance.")
 		return
 	end
-	MerlinDB = {}
+	MerlinDB = { minimap = MerlinDB and MerlinDB.minimap }
 	InitializeDatabase()
 	ApplyDefaultPositions(MerlinDB)
 	if Merlin.SyncOptionsTheme then
@@ -899,6 +899,11 @@ InitializeDatabase = function()
 	end
 	local db = MerlinDB
 	local def = Merlin.defaults
+	if type(db.minimap) ~= "table" then
+		db.minimap = {}
+	end
+	db.minimap.hide = db.minimap.hide == true
+	db.minimap.minimapPos = ClampNumber(db.minimap.minimapPos, 225, 0, 360)
 
 	for _, key in ipairs(GLOBAL_BOOL_KEYS) do
 		if type(db[key]) ~= "boolean" then
@@ -1197,6 +1202,20 @@ function Merlin.ResetPositions()
 	Merlin.Print("Positions reset to defaults.")
 end
 
+function Merlin.SetMoversLocked(locked)
+	if not locked and Merlin.IsRestricted() then
+		Merlin.Print("Cannot unlock movers in combat or restricted instance.")
+		return
+	end
+	Merlin.db.locked = locked
+	Merlin.RequestRefresh()
+	if locked then
+		Merlin.Print("Movers locked.")
+	else
+		Merlin.Print("Movers unlocked. Drag to position, then /merlin lock.")
+	end
+end
+
 -- Slash command: /merlin
 SLASH_MERLIN1 = "/merlin"
 SlashCmdList.MERLIN = function(input)
@@ -1208,17 +1227,9 @@ SlashCmdList.MERLIN = function(input)
 			Merlin.ToggleOptions()
 		end
 	elseif cmd == "unlock" or cmd == "move" then
-		if Merlin.IsRestricted() then
-			Merlin.Print("Cannot unlock movers in combat or restricted instance.")
-			return
-		end
-		Merlin.db.locked = false
-		Merlin.RequestRefresh()
-		Merlin.Print("Movers unlocked. Drag to position, then /merlin lock.")
+		Merlin.SetMoversLocked(false)
 	elseif cmd == "lock" then
-		Merlin.db.locked = true
-		Merlin.RequestRefresh()
-		Merlin.Print("Movers locked.")
+		Merlin.SetMoversLocked(true)
 	elseif cmd == "reset" then
 		Merlin.ResetPositions()
 	elseif cmd == "demo" then
@@ -1317,6 +1328,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 		Merlin.initialized = true
 		Merlin.sessionUseMasque = Merlin.db and Merlin.db.useMasque
+		Merlin.InitializeLaunchers()
 		Merlin.RequestRefresh()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		if Merlin.SetDemoMode and Merlin.IsDemoActive and Merlin.IsDemoActive() then

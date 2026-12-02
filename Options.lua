@@ -1545,14 +1545,27 @@ function Merlin.CloseOptions()
 	shell:Hide()
 end
 
-function Merlin.ToggleOptions()
+local function ShowOptions(toggle)
 	if Merlin.IsRestricted() then
 		Merlin.Print("Options are unavailable during combat or restricted content.")
-		return
+		return false
 	end
 	ApplyWindowOpacity()
 	ApplyAccentColor()
-	shell:Toggle()
+	if toggle then
+		shell:Toggle()
+	else
+		shell:Show()
+	end
+	return true
+end
+
+function Merlin.ToggleOptions()
+	ShowOptions(true)
+end
+
+function Merlin.OpenOptions()
+	return ShowOptions(false)
 end
 
 Merlin.RegisterRefresh(Merlin.RefreshOptions)

@@ -9,8 +9,15 @@
 ## X-Website: https://github.com/Desik/Merlin
 ## X-License: MIT
 ## X-Curse-Project-ID: 1829104
-## OptionalDeps: Masque, LibSharedMedia-3.0
+## IconTexture: Interface\AddOns\Merlin\Media\Icons\addon.tga
+## AddonCompartmentFunc: Merlin_OnLauncherClick
+## OptionalDeps: Masque, LibSharedMedia-3.0, LibDataBroker-1.1, LibDBIcon-1.0
 ## SavedVariables: MerlinDB
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 
 Init.lua
 Blizzard.lua
@@ -23,3 +30,4 @@ UI\Kit\Widgets.lua
 UI\Kit\Dialogs.lua
 UI\Kit\Shell.lua
 Options.lua
+Launchers.lua
