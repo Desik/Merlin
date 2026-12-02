@@ -68,22 +68,32 @@ function UI.RefreshGlyphs()
     end
 end
 
-local scaleWatcher = CreateFrame("Frame")
+local scaleWatcher
 local scaleQueued = false
-scaleWatcher:RegisterEvent("UI_SCALE_CHANGED")
-scaleWatcher:RegisterEvent("DISPLAY_SIZE_CHANGED")
-scaleWatcher:SetScript("OnEvent", function()
-    if scaleQueued then
+
+local function runRefreshGlyphs()
+    scaleQueued = false
+    UI.RefreshGlyphs()
+end
+
+local function ensureScaleWatcher()
+    if scaleWatcher then
         return
     end
-    scaleQueued = true
-    C_Timer.After(0, function()
-        scaleQueued = false
-        UI.RefreshGlyphs()
+    scaleWatcher = CreateFrame("Frame")
+    scaleWatcher:RegisterEvent("UI_SCALE_CHANGED")
+    scaleWatcher:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    scaleWatcher:SetScript("OnEvent", function()
+        if scaleQueued then
+            return
+        end
+        scaleQueued = true
+        C_Timer.After(0, runRefreshGlyphs)
     end)
-end)
+end
 
 function UI.Glyph(parent, name, size)
+    ensureScaleWatcher()
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(size or 16, size or 16)
     local icon = f:CreateTexture(nil, "ARTWORK")

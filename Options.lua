@@ -12,12 +12,14 @@ UI.Configure({
 local CreateButton, CreateGlyph = UI.button, UI.Glyph
 local Text, Fill, OpenMenu = UI.text, UI.fill, UI.OpenMenu
 local CreateArmedButton, ApplyAccentColor = UI.armedButton, UI.ApplyAccent
-local WIDTH, HEIGHT = 544, 550
-local NAV_W, NAV_COLLAPSED = 104, 40
-local PAD = 12
-local COL_GAP = 16
-local COL_W = math.floor((WIDTH - NAV_W - PAD * 2 - COL_GAP) / 2)
+local WIDTH, HEIGHT = 630, 600
+local NAV_W, NAV_COLLAPSED = 112, 40
+local PAD = UI.PAD
+local COL_GAP, COL_INSET = 8, 8
+local CARD_W = (WIDTH - NAV_W - PAD * 2 - COL_GAP) / 2
+local COL_W = CARD_W - COL_INSET * 2
 local PREVIEW_H = 70
+local PREVIEW_TOP = 38
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local shell
@@ -70,6 +72,25 @@ local function PlaceRow(row, y, advance)
 	return y - advance
 end
 
+local function CreateColumns(page, top)
+	local left = UI.panel(CreateFrame("Frame", nil, page), T.surface)
+	left:SetPoint("TOPLEFT", PAD, top)
+	left:SetPoint("BOTTOMLEFT", PAD, PAD)
+	left:SetWidth(CARD_W)
+
+	local right = UI.panel(CreateFrame("Frame", nil, page), T.surface)
+	right:SetPoint("TOPLEFT", left, "TOPRIGHT", COL_GAP, 0)
+	right:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+
+	local leftCol = CreateFrame("Frame", nil, left)
+	leftCol:SetPoint("TOPLEFT", COL_INSET, -4)
+	leftCol:SetPoint("BOTTOMRIGHT", -COL_INSET, COL_INSET)
+	local rightCol = CreateFrame("Frame", nil, right)
+	rightCol:SetPoint("TOPLEFT", COL_INSET, -4)
+	rightCol:SetPoint("BOTTOMRIGHT", -COL_INSET, COL_INSET)
+	return leftCol, rightCol
+end
+
 local function RequestingSetter(set, skipRefresh)
 	return function(value)
 		set(value)
@@ -87,23 +108,31 @@ local function CreateSection(parent, y, label, onReset)
 			ShowStatus(label .. " reset to defaults.")
 		end,
 	})
-	return PlaceRow(row, y, 22)
+	return PlaceRow(row, y, 27)
 end
 
 local function CreateCheckRow(parent, y, label, get, set, disabled)
-	return PlaceRow(UI.checkRow(parent, label, get, RequestingSetter(set), { disabled = disabled }), y, 23)
+	local box = UI.checkbox(parent, label, get, RequestingSetter(set), COL_W, nil, 14)
+	local refresh = box.Refresh
+	if disabled then
+		box.Refresh = function()
+			box:SetDisabled(disabled())
+			refresh()
+		end
+	end
+	return PlaceRow(box, y, 24)
 end
 
-local function CreateCheckPairRow(parent, y, labelA, getA, setA, labelB, getB, setB, splitX, disabledA, disabledB)
+local function CreateCheckPairRow(parent, y, labelA, getA, setA, labelB, getB, setB, disabledA, disabledB)
 	local row = UI.checkPairRow(parent, labelA, getA, RequestingSetter(setA), labelB, getB, RequestingSetter(setB), {
-		split = (splitX or 112) / COL_W, disabledA = disabledA, disabledB = disabledB,
+		boxSize = 14, disabledA = disabledA, disabledB = disabledB,
 	})
-	return PlaceRow(row, y, 23)
+	return PlaceRow(row, y, 24)
 end
 
 local function CreatePairRow(parent, y, label, min, max, getX, setX, getY, setY, disabled)
 	local row = UI.pairRow(parent, label, min, max, getX, RequestingSetter(setX), getY, RequestingSetter(setY), {
-		disabled = disabled, step = 1,
+		disabled = disabled, step = 1, compact = false,
 	})
 	return PlaceRow(row, y, 24)
 end
@@ -117,11 +146,14 @@ local function CreateSliderRow(parent, y, label, min, max, step, get, set, forma
 	local row = UI.slider(parent, label, min, max, step, get, RequestingSetter(set, opts.noRefresh), format, COL_W, {
 		editable = true, isPercent = opts.isPercent, disabled = opts.disabledFn, check = check, tip = opts.tip,
 	})
+	if check then
+		row.labelWidth = 100
+	end
 	return PlaceRow(UI.compact(row), y, 24)
 end
 
 local function CreateChoiceRow(parent, y, label, options, get, set, opts)
-	opts = type(opts) == "number" and { ctrlW = opts } or opts or {}
+	opts = opts or {}
 	local row = UI.choice(parent, label, options, get, RequestingSetter(set, opts.noRefresh),
 		COL_W, nil, nil, { disabled = opts.disabledFn })
 	if opts.ctrlW then
@@ -130,14 +162,18 @@ local function CreateChoiceRow(parent, y, label, options, get, set, opts)
 	return PlaceRow(UI.compact(row), y, 24)
 end
 
+local function FormatPercent(value)
+	return ("%d%%"):format(value)
+end
+
 local function CreateColorRow(parent, y, label, get, set)
 	local row = UI.colorRow(parent, label, get, function(r, g, b)
 		if not UI.WritesBlocked() then
 			set(r, g, b)
 			QueueColorRefresh()
 		end
-	end, { withAlpha = false, height = 21, tip = "Click to set color." })
-	return PlaceRow(row, y, 22)
+	end, { withAlpha = false, labelWidth = 112, tip = "Click to set color." })
+	return PlaceRow(row, y, 24)
 end
 
 -- Option tables
@@ -411,8 +447,8 @@ end
 
 local function CreatePreviewStrip(parent, cfgKey)
 	local strip = CreateFrame("Frame", nil, parent)
-	strip:SetPoint("TOPLEFT", PAD, -34)
-	strip:SetPoint("TOPRIGHT", -PAD, -34)
+	strip:SetPoint("TOPLEFT", PAD, -PREVIEW_TOP)
+	strip:SetPoint("TOPRIGHT", -PAD, -PREVIEW_TOP)
 	strip:SetHeight(PREVIEW_H)
 	Fill(strip, T.band)
 
@@ -596,26 +632,9 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		return styleOff() or (Merlin.db.enchants.detachEnchants and not Merlin.db.enchants.grouped)
 	end or nil
 
-	local header = Text(page, titleText, "GameFontHighlightLarge", T.text)
-	header:SetPoint("TOPLEFT", PAD, -11)
-
+	UI.pageHeader(page, titleText)
 	CreatePreviewStrip(page, cfgKey)
-
-	local topY = -(34 + PREVIEW_H + 10)
-	local leftCol = CreateFrame("Frame", nil, page)
-	leftCol:SetPoint("TOPLEFT", PAD, topY)
-	leftCol:SetPoint("BOTTOMLEFT", PAD, PAD)
-	leftCol:SetWidth(COL_W)
-
-	local divider = Fill(page, T.band)
-	divider:ClearAllPoints()
-	divider:SetPoint("TOPLEFT", leftCol, "TOPRIGHT", math.floor(COL_GAP / 2), 0)
-	divider:SetPoint("BOTTOMLEFT", leftCol, "BOTTOMRIGHT", math.floor(COL_GAP / 2), 6)
-	divider:SetWidth(1)
-
-	local rightCol = CreateFrame("Frame", nil, page)
-	rightCol:SetPoint("TOPLEFT", leftCol, "TOPRIGHT", COL_GAP, 0)
-	rightCol:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	local leftCol, rightCol = CreateColumns(page, -(PREVIEW_TOP + PREVIEW_H + COL_GAP))
 
 	-- Left column: Layout & Position
 	local function ResetKeys(keys)
@@ -829,13 +848,13 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		}
 	)
 	ry = CreateCheckPairRow(rightCol, ry,
-		"Color by time",
+		"Time colors",
 		function() return Merlin.db[cfgKey].colorDurationByTime end,
 		function(v) Merlin.db[cfgKey].colorDurationByTime = v end,
 		"Decimals",
 		function() return Merlin.db[cfgKey].showDecimals end,
 		function(v) Merlin.db[cfgKey].showDecimals = v end,
-		112, styleOff, styleOff
+		styleOff, styleOff
 	)
 	ry = CreateChoiceRow(rightCol, ry, "Format", DURATION_FMT_OPTS,
 		function() return Merlin.db[cfgKey].durationFormat end,
@@ -897,7 +916,7 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		"Reverse",
 		function() return Merlin.db[cfgKey].reverseCooldownSwipe end,
 		function(v) Merlin.db[cfgKey].reverseCooldownSwipe = v end,
-		112, styleOff, styleOff
+		styleOff, styleOff
 	)
 
 	if cfgKey == "debuffs" then
@@ -943,7 +962,7 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 					Merlin.RefreshEnchantIcons()
 				end
 			end,
-			104, enchOff, enchOff
+			enchOff, enchOff
 		)
 		CreateChoiceRow(rightCol, ry, "In Buffs", ENCHANT_PLACE_OPTS,
 			function() return Merlin.db.enchants.enchantPlacement end,
@@ -953,6 +972,14 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 	end
 
 	-- Footer row: Reset position + Demo (left) aligned with Profile selector + Copy Default (right)
+	for _, column in ipairs({ leftCol, rightCol }) do
+		local rule = UI.Crisp(column:CreateTexture(nil, "BACKGROUND"))
+		rule:SetPoint("BOTTOMLEFT", 0, 33)
+		rule:SetPoint("BOTTOMRIGHT", 0, 33)
+		rule:SetHeight(1)
+		UI.SetColor(rule, T.control)
+	end
+
 	local resetOne = CreateArmedButton(leftCol, "Reset position", 120, function()
 		Merlin.ResetGroupPosition(cfgKey)
 		ShowStatus(titleText .. " position reset.")
@@ -1131,23 +1158,8 @@ local function BuildSettingsPage(main)
 	page:SetAllPoints(main)
 	page:Hide()
 
-	local header = Text(page, "Settings", "GameFontHighlightLarge", T.text)
-	header:SetPoint("TOPLEFT", PAD, -11)
-
-	local leftCol = CreateFrame("Frame", nil, page)
-	leftCol:SetPoint("TOPLEFT", PAD, -36)
-	leftCol:SetPoint("BOTTOMLEFT", PAD, PAD)
-	leftCol:SetWidth(COL_W)
-
-	local divider = Fill(page, T.band)
-	divider:ClearAllPoints()
-	divider:SetPoint("TOPLEFT", leftCol, "TOPRIGHT", math.floor(COL_GAP / 2), 0)
-	divider:SetPoint("BOTTOMLEFT", leftCol, "BOTTOMRIGHT", math.floor(COL_GAP / 2), 6)
-	divider:SetWidth(1)
-
-	local rightCol = CreateFrame("Frame", nil, page)
-	rightCol:SetPoint("TOPLEFT", leftCol, "TOPRIGHT", COL_GAP, 0)
-	rightCol:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	UI.pageHeader(page, "Settings")
+	local leftCol, rightCol = CreateColumns(page, -PREVIEW_TOP)
 
 	-- Left column: Dispel colors, Window, Appearance, Behavior
 	local function ResetColors(keys)
@@ -1196,12 +1208,13 @@ local function BuildSettingsPage(main)
 		Merlin.db.iconZoom = def.iconZoom
 		ApplyWindowOpacity()
 	end)
-	ly = CreateSliderRow(leftCol, ly, "Window alpha", 50, 100, 1,
+	ly = CreateSliderRow(leftCol, ly, "UI opacity", 50, 100, 1,
 		function() return math.floor((Merlin.db.windowOpacity or 0.94) * 100 + 0.5) end,
 		function(v)
 			Merlin.db.windowOpacity = v / 100
 			ApplyWindowOpacity()
 		end,
+		FormatPercent,
 		{ noRefresh = true }
 	)
 	local hasMasque = LibStub and LibStub("Masque", true) ~= nil
@@ -1214,6 +1227,7 @@ local function BuildSettingsPage(main)
 	ly = CreateSliderRow(leftCol, ly, "Icon zoom", 0, 15, 1,
 		function() return math.floor((Merlin.db.iconZoom or 0.08) * 100 + 0.5) end,
 		function(v) Merlin.db.iconZoom = v / 100 end,
+		FormatPercent,
 		{ disabledFn = MasqueActive }
 	)
 	ly = CreateCheckRow(leftCol, ly, "Use Masque",
@@ -1247,7 +1261,8 @@ local function BuildSettingsPage(main)
 	)
 	ly = CreateSliderRow(leftCol, ly, "OOC alpha", 0, 100, 5,
 		function() return math.floor((Merlin.db.oocAlpha or 1.0) * 100 + 0.5) end,
-		function(v) Merlin.db.oocAlpha = v / 100 end
+		function(v) Merlin.db.oocAlpha = v / 100 end,
+		FormatPercent
 	)
 
 	ly = ly - 8
@@ -1340,6 +1355,7 @@ local function BuildSettingsPage(main)
 	ry = CreateSliderRow(rightCol, ry, "Opacity", 0, 100, 5,
 		function() return math.floor((Merlin.db.borderAlpha or 1.0) * 100 + 0.5) end,
 		function(v) Merlin.db.borderAlpha = v / 100 end,
+		FormatPercent,
 		{ disabledFn = BorderOff }
 	)
 
@@ -1429,20 +1445,20 @@ local function BuildSidebar(nav, host)
 
 	local function AddItem(key, title)
 		local button = host:CreateNavButton(nav, {
-			label = title, glyph = key, height = 32, hasCount = false,
+			label = title, glyph = key, height = 35, hasCount = false,
 			onClick = function() host:Show(key) end,
 		})
 		button.page = key
 		return button
 	end
 	for i, group in ipairs(groups) do
-		AddItem(group.key, group.label):SetPoint("TOPLEFT", 4, -34 - (i - 1) * 34)
+		AddItem(group.key, group.label):SetPoint("TOPLEFT", 4, -34 - (i - 1) * 35)
 	end
 
 	local settings = AddItem("settings", "Settings")
 	settings:SetPoint("BOTTOMLEFT", 4, 10)
 	lockNav = host:CreateNavButton(nav, {
-		label = "Locked", glyph = "locked", height = 32, hasCount = false,
+		label = "Locked", glyph = "locked", height = 35, hasCount = false,
 		tip = function() return Merlin.db.locked and "Locked" or "Unlocked" end,
 		desc = function() return Merlin.db.locked and "Unlock aura movers." or "Lock aura movers." end,
 		onClick = function()
@@ -1460,7 +1476,7 @@ local function BuildSidebar(nav, host)
 	divider:SetHeight(1)
 
 	local toggle = host:CreateNavButton(nav, {
-		label = "Toggle sidebar", glyph = "collapse", height = 32, hasCount = false,
+		label = "Toggle sidebar", glyph = "collapse", height = 35, hasCount = false,
 		tip = function() return Merlin.db.navCollapsed and "Expand sidebar" or "Collapse sidebar" end,
 		onClick = function() host:ToggleSidebar() end,
 	})

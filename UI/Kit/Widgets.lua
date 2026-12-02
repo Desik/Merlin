@@ -37,7 +37,7 @@ function UI.button(parent, label, w, h, transparent, opts)
         if b.hover then
             UI.shade(b, T.hover)
         elseif b.active then
-            UI.shade(b, transparent and UI.rgb("#ffffff", 0.06) or T.pressed)
+            UI.shade(b, transparent and T.bandStrong or T.pressed)
         else
             UI.shade(b, b.base)
         end
@@ -168,17 +168,24 @@ function UI.armedButton(parent, label, w, run, color, opts)
     return b
 end
 
--- Section heading, accent coloured, with optional right-aligned reset glyph.
+-- Section heading with a bottom rule and optional right-aligned reset glyph.
 -- opts: { onReset = fn, resetTip = string, isChanged = fn }
 function UI.heading(parent, s, opts)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(200, 20)
+    f:SetSize(200, 24)
     f.label = UI.text(f, s, "GameFontHighlight", T.accent)
-    f.label:SetPoint("LEFT")
+    f.label:SetPoint("LEFT", 0, 1)
+    f.label:SetWordWrap(false)
+    local rule = f:CreateTexture(nil, "BACKGROUND")
+    rule:SetPoint("BOTTOMLEFT")
+    rule:SetPoint("BOTTOMRIGHT")
+    rule:SetHeight(1)
+    setColor(rule, T.control)
+    f.rule = rule
     local reset
     if opts and opts.onReset then
         reset = UI.resetButton(f, 16, 16, opts.onReset)
-        reset:SetPoint("RIGHT")
+        reset:SetPoint("RIGHT", 0, 1)
         f.reset = reset
         if opts.resetTip then
             UI.tip(reset, opts.resetTip)
@@ -276,7 +283,6 @@ local function ensureMenu()
     local thumb = track:CreateTexture(nil, "ARTWORK")
     thumb:SetWidth(4)
     setColor(thumb, T.accent, 0.7)
-    UI.OnAccent(function() setColor(thumb, T.accent, 0.7) end)
     menu.track = track
     menu.thumb = thumb
 
@@ -454,7 +460,7 @@ UI.OpenMenu = openMenu
 
 local function columns(row, control)
     local width = math.max(row:GetWidth(), 1)
-    row.label:SetFontObject((row.stacked or row.compact) and "GameFontHighlightSmall" or "GameFontHighlight")
+    row.label:SetFontObject("GameFontHighlight")
     if row.stacked then
         row.label:ClearAllPoints()
         row.label:SetPoint("TOPLEFT")
@@ -482,11 +488,11 @@ function UI.compact(widget, height)
     widget.minHeight = height or UI.ROW
     widget:SetHeight(widget.minHeight)
     if widget.label then
-        widget.label:SetFontObject("GameFontHighlightSmall")
+        widget.label:SetFontObject("GameFontHighlight")
         widget.label:SetWordWrap(false)
     end
     if widget.button and widget.button.label then
-        widget.button.label:SetFontObject("GameFontHighlightSmall")
+        widget.button.label:SetFontObject("GameFontHighlight")
     end
     return widget
 end
@@ -541,7 +547,7 @@ function UI.checkRow(parent, label, get, set, opts)
     opts = opts or {}
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(opts.height or UI.ROW)
-    row.label = UI.text(row, label, "GameFontHighlightSmall")
+    row.label = UI.text(row, label, "GameFontHighlight")
     row.label:SetPoint("LEFT")
     row.label:SetWordWrap(false)
     local box = UI.checkbox(row, "", get, set)
@@ -560,7 +566,9 @@ function UI.checkRow(parent, label, get, set, opts)
         box.Refresh()
         row.label:SetAlpha(disabled and 0.45 or 1)
     end
+    row:EnableMouse(true)
     UI.tip(row, label, opts.tip or label)
+    UI.tip(box, label, opts.tip or label)
     return row
 end
 
@@ -573,12 +581,10 @@ function UI.checkPairRow(parent, labelA, getA, setA, labelB, getB, setB, opts)
     row:SetSize(300, h)
     local a = UI.checkbox(row, labelA, getA, setA, 140, opts.tipA, opts.boxSize)
     local b = UI.checkbox(row, labelB, getB, setB, 140, opts.tipB, opts.boxSize)
-    if opts.compact ~= false then
-        a.label:SetFontObject("GameFontHighlightSmall")
-        b.label:SetFontObject("GameFontHighlightSmall")
-        a.label:SetWordWrap(false)
-        b.label:SetWordWrap(false)
-    end
+    a.label:SetFontObject("GameFontHighlight")
+    b.label:SetFontObject("GameFontHighlight")
+    a.label:SetWordWrap(false)
+    b.label:SetWordWrap(false)
     a:SetHeight(h)
     b:SetHeight(h)
     row.left, row.right = a, b
@@ -775,7 +781,7 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
     box:SetAutoFocus(false)
     local font = compact and "GameFontHighlightSmall" or "GameFontHighlight"
     box:SetFontObject(font)
-    local align, inset = centered and "CENTER" or "RIGHT", centered and (compact and 1 or 2) or 6
+    local align, inset = centered and "CENTER" or "RIGHT", compact and 1 or 2
     box:SetJustifyH(align)
     box:SetTextInsets(inset, inset, 0, 0)
     box:SetMaxLetters(9)
@@ -815,6 +821,13 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
         end
     end
 
+    local focusLine = UI.Crisp(box:CreateTexture(nil, "OVERLAY"))
+    focusLine:SetPoint("BOTTOMLEFT")
+    focusLine:SetPoint("BOTTOMRIGHT")
+    focusLine:SetHeight(1)
+    setColor(focusLine, T.accent)
+    focusLine:Hide()
+
     box:SetScript("OnEditFocusGained", function(self)
         if self.disabled then
             self:ClearFocus()
@@ -830,10 +843,12 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
         end
         self:HighlightText()
         UI.shade(self, T.hover)
+        focusLine:Show()
     end)
     box:SetScript("OnEditFocusLost", function(self)
         self:HighlightText(0, 0)
-        UI.shade(self, T.control)
+        UI.shade(self, self.base)
+        focusLine:Hide()
         local raw = (self:GetText() or ""):gsub("%%", "")
         local v = tonumber(raw)
         if not self.cancel and not self.disabled and not UI.WritesBlocked()
@@ -906,7 +921,10 @@ function UI.pairRow(parent, label, min, max, getX, setX, getY, setY, opts)
     end
 
     if opts.tip then
+        row:EnableMouse(true)
         UI.tip(row, label, opts.tip)
+        UI.tip(xBox, label, opts.tip)
+        UI.tip(yBox, label, opts.tip)
     end
     return row
 end
@@ -995,7 +1013,43 @@ function UI.stepper(parent, label, min, max, step, get, set, format, width, edit
     return f
 end
 
--- Labelled slider with thin track, accent thumb and value readout.
+-- Borderless pixel-drawn - / + step button (Obscura style): 8x2 / 2x8 crisp strokes,
+-- muted at rest, class-accent on hover, 35% alpha when disabled.
+local function stepGlyphButton(parent, plus, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(14, 20)
+    local h = UI.Crisp(b:CreateTexture(nil, "ARTWORK"))
+    h:SetSize(8, 2)
+    h:SetPoint("CENTER")
+    local v
+    if plus then
+        v = UI.Crisp(b:CreateTexture(nil, "ARTWORK"))
+        v:SetSize(2, 8)
+        v:SetPoint("CENTER")
+    end
+    local function paint()
+        local enabled = not b.disabled
+        local color = enabled and b.hover and T.accent or T.muted
+        local alpha = enabled and 1 or 0.35
+        setColor(h, color, alpha)
+        if v then setColor(v, color, alpha) end
+    end
+    b.Paint = paint
+    UI.accentButtons[b] = true
+    function b.SetDisabled(_, off)
+        b.disabled = off and true or nil
+        b:EnableMouse(not off)
+        paint()
+    end
+    b:SetScript("OnEnter", function() b.hover = true; paint() end)
+    b:SetScript("OnLeave", function() b.hover = nil; paint() end)
+    b:SetScript("OnHide", function() b.hover = nil; paint() end)
+    b:SetScript("OnClick", onClick)
+    paint()
+    return b
+end
+
+-- Labelled slider with borderless - [2px track] + [value] matching UI.stepper.
 -- Optional opts: { editable = bool, isPercent = bool, check = { get, set }, disabled = fn, tip = string }
 function UI.slider(parent, label, min, max, step, get, set, format, width, opts)
     opts = opts or {}
@@ -1018,6 +1072,22 @@ function UI.slider(parent, label, min, max, step, get, set, format, width, opts)
     local control = CreateFrame("Frame", nil, f)
     control:SetSize(96, 22)
     local value, valueText
+    local function nudge(by)
+        if f.sliderDisabled or UI.WritesBlocked() then
+            return
+        end
+        if value and value:HasFocus() then
+            value:ClearFocus()
+        end
+        local v = (get() or min) + by
+        v = math.max(min, math.min(max, min + math.floor((v - min) / step + 0.5) * step))
+        v = tonumber(("%.6f"):format(v))
+        set(v)
+        f.Refresh()
+    end
+    local minus = stepGlyphButton(control, false, function() nudge(-step) end)
+    local plus = stepGlyphButton(control, true, function() nudge(step) end)
+    minus:SetPoint("LEFT")
     if opts.editable then
         value = UI.numberBox(control, 40, get, function(v)
             set(v)
@@ -1026,49 +1096,50 @@ function UI.slider(parent, label, min, max, step, get, set, format, width, opts)
             min = min, max = max, step = step,
             format = format, isPercent = opts.isPercent,
         })
+        value:SetHeight(20)
         value:SetPoint("RIGHT")
-        UI.panel(value, T.none)
         value:SetScript("OnEnter", function(self)
             if not self:HasFocus() and not self.disabled then
-                UI.shade(self, T.control)
+                UI.shade(self, T.hover)
             end
         end)
         value:SetScript("OnLeave", function(self)
             if not self:HasFocus() then
-                UI.shade(self, T.none)
+                UI.shade(self, self.base)
             end
         end)
         f.box = value
     else
         valueText = UI.text(control, "", "GameFontHighlight")
         valueText:SetPoint("RIGHT")
-        valueText:SetWidth(40)
+        valueText:SetWidth(42)
         valueText:SetJustifyH("RIGHT")
     end
+    plus:SetPoint("RIGHT", value or valueText, "LEFT", -3, 0)
 
     local s = CreateFrame("Slider", nil, control)
-    s:SetPoint("LEFT")
-    s:SetPoint("RIGHT", value or valueText, "LEFT", -8, 0)
+    s:SetPoint("LEFT", minus, "RIGHT", 4, 0)
+    s:SetPoint("RIGHT", plus, "LEFT", -4, 0)
     s:SetHeight(18)
     s:SetOrientation("HORIZONTAL")
     s:SetMinMaxValues(min, max)
     s:SetValueStep(step)
     s:SetObeyStepOnDrag(true)
-    local track = s:CreateTexture(nil, "BACKGROUND")
+    local track = UI.Crisp(s:CreateTexture(nil, "BACKGROUND"))
     track:SetPoint("LEFT")
     track:SetPoint("RIGHT")
-    track:SetHeight(4)
+    track:SetHeight(2)
     setColor(track, T.control)
     s:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
     local thumb = s:GetThumbTexture()
-    thumb:SetSize(4, 14)
+    thumb:SetSize(4, 12)
     thumb:SetVertexColor(unpack(T.accent))
     UI.OnAccent(function() thumb:SetVertexColor(unpack(T.accent)) end)
-    local filled = s:CreateTexture(nil, "ARTWORK")
+    local filled = UI.Crisp(s:CreateTexture(nil, "ARTWORK"))
     filled:SetPoint("LEFT", track)
     filled:SetPoint("RIGHT", thumb, "CENTER")
-    filled:SetHeight(4)
-    setColor(filled, T.accent, 0.45)
+    filled:SetHeight(2)
+    setColor(filled, T.accent, 0.65)
 
     local function show(v)
         if value then
@@ -1088,7 +1159,9 @@ function UI.slider(parent, label, min, max, step, get, set, format, width, opts)
         show(v)
     end)
     s:SetScript("OnEnter", function()
-        setColor(track, T.hover)
+        if not f.sliderDisabled then
+            setColor(track, T.hover)
+        end
     end)
     s:SetScript("OnLeave", function()
         setColor(track, T.control)
@@ -1128,12 +1201,14 @@ function UI.slider(parent, label, min, max, step, get, set, format, width, opts)
         f.refreshing = true
         s:SetValue(v)
         f.refreshing = nil
+        minus:SetDisabled(sliderOff or (type(v) == "number" and v <= min))
+        plus:SetDisabled(sliderOff or (type(v) == "number" and v >= max))
         show(v)
         if checkBox then
             local widthNow = math.max(f:GetWidth(), 1)
             local ctrlW = f.labelWidth and math.max(1, widthNow - f.labelWidth - 4) or widthNow * 0.6
             local lblW = f.labelWidth or math.max(1, widthNow * 0.4 - 8)
-            checkBox.label:SetFontObject((f.stacked or f.compact) and "GameFontHighlightSmall" or "GameFontHighlight")
+            checkBox.label:SetFontObject("GameFontHighlight")
             checkBox.label:SetWordWrap(not f.compact)
             checkBox:ClearAllPoints()
             checkBox:SetPoint("LEFT")
@@ -1327,13 +1402,13 @@ function UI.colorSwatch(parent, get, set, size, onOpen, withAlpha)
     return b
 end
 
--- Standardised 40/60 compact color row: swatch + #rrggbb NN% readout + optional reset.
+-- Compact color row with optional label width, swatch, hex readout and reset.
 function UI.colorRow(parent, label, get, set, opts)
     opts = opts or {}
     local withAlpha = opts.withAlpha ~= false
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(opts.height or UI.ROW)
-    row.label = UI.text(row, label, "GameFontHighlightSmall")
+    row.label = UI.text(row, label, "GameFontHighlight")
     row.label:SetPoint("LEFT")
     row.label:SetWordWrap(false)
     local controls = CreateFrame("Frame", nil, row)
@@ -1358,9 +1433,11 @@ function UI.colorRow(parent, label, get, set, opts)
     end
     function row.Refresh()
         local disabled = row.disabled or (opts.disabled and opts.disabled())
-        row.label:SetWidth(math.max(1, row:GetWidth() * 0.4 - 4))
+        local width = row:GetWidth()
+        local labelWidth = opts.labelWidth or width * 0.4
+        row.label:SetWidth(math.max(1, labelWidth - 4))
         row.label:SetAlpha(disabled and 0.45 or 1)
-        controls:SetWidth(row:GetWidth() * 0.6)
+        controls:SetWidth(math.max(1, width - labelWidth))
         local c = get()
         local value = ("#%02x%02x%02x"):format(
             math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))

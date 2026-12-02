@@ -126,6 +126,7 @@ function UI.CreateShell(cfg)
 
     local window, nav, main, status
     local refreshQueued = false
+    local manipulating = false
     local statusToken = 0
 
     local function resizeLimits()
@@ -140,10 +141,11 @@ function UI.CreateShell(cfg)
             return
         end
         local left, top = window:GetLeft(), window:GetTop()
-        if left and top then
+        local uLeft, uTop = UIParent:GetLeft(), UIParent:GetTop()
+        if left and top and uLeft and uTop then
             window:ClearAllPoints()
             window:SetPoint("TOPLEFT", UIParent, "TOPLEFT",
-                left - UIParent:GetLeft(), top - UIParent:GetTop())
+                left - uLeft, top - uTop)
         end
     end
 
@@ -161,9 +163,10 @@ function UI.CreateShell(cfg)
     end
 
     local function stopManipulation()
-        if not window then
+        if not (window and manipulating) then
             return
         end
+        manipulating = false
         window:StopMovingOrSizing()
         pinTopLeft()
         if cfg.resizable then
@@ -360,6 +363,7 @@ function UI.CreateShell(cfg)
         end
         if window then
             self:ApplyOpacity()
+            manipulating = false
             window:StopMovingOrSizing()
             window:ClearAllPoints()
             window:SetSize(minW, minH)
@@ -395,6 +399,10 @@ function UI.CreateShell(cfg)
             stopManipulation()
             window:SetScript("OnUpdate", nil)
             refreshQueued = false
+            if status then
+                statusToken = statusToken + 1
+                status:Hide()
+            end
             UI.CloseMenu()
             UI.CloseConfirm()
             UI.CloseIO()
@@ -459,6 +467,7 @@ function UI.CreateShell(cfg)
             window:RegisterForDrag("LeftButton")
             window:SetScript("OnDragStart", function()
                 UI.CloseMenu()
+                manipulating = true
                 window:StartMoving()
             end)
             window:SetScript("OnDragStop", stopManipulation)
@@ -471,6 +480,7 @@ function UI.CreateShell(cfg)
             dragArea:RegisterForDrag("LeftButton")
             dragArea:SetScript("OnDragStart", function()
                 UI.CloseMenu()
+                manipulating = true
                 window:StartMoving()
             end)
             dragArea:SetScript("OnDragStop", stopManipulation)
@@ -504,6 +514,7 @@ function UI.CreateShell(cfg)
                     UI.CloseMenu()
                     window:StopMovingOrSizing()
                     pinTopLeft()
+                    manipulating = true
                     window:StartSizing("BOTTOMRIGHT")
                 end
             end)
