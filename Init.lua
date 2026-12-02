@@ -1246,6 +1246,7 @@ local RUNTIME_EVENTS = {
 	"PLAYER_ROLES_ASSIGNED",
 	"PLAYER_ENTERING_WORLD",
 	"WEAPON_ENCHANT_CHANGED",
+	"WEAPON_SLOT_CHANGED",
 	"PLAYER_EQUIPMENT_CHANGED",
 }
 
@@ -1345,6 +1346,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		Merlin.RequestRefresh()
 	elseif event == "PLAYER_ENTERING_WORLD"
 		or event == "WEAPON_ENCHANT_CHANGED"
+		or event == "WEAPON_SLOT_CHANGED"
 		or (event == "PLAYER_EQUIPMENT_CHANGED" and (not arg1 or WEAPON_INV_SLOTS[arg1]))
 		or (event == "UNIT_INVENTORY_CHANGED" and arg1 == "player")
 	then

@@ -591,10 +591,6 @@ function Merlin.UpdateCombatAlpha(inCombat)
 			item.container:SetAlpha(enchantsDemo and 0 or alpha)
 		end
 	end
-	if Merlin.SetEnchantOverlayAlpha then
-		local overlayDemo = enchantsDemo or (attached and buffsDemo)
-		Merlin.SetEnchantOverlayAlpha(overlayDemo and 0 or alpha)
-	end
 	if isDemo and isDemo() and Merlin.SetDemoAlpha then
 		Merlin.SetDemoAlpha(alpha)
 	end

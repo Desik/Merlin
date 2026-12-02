@@ -889,23 +889,24 @@ local function QueryEnchantArt(slotKey)
 	if not (ws and C_Item and C_Item.GetWeaponEnchantInfo and Enum.ItemEnchantType) then
 		return activeEnchantArt[slotKey]
 	end
+	local uncertain = false
 	local ok, list = pcall(C_Item.GetWeaponEnchantInfo, ws)
 	if not ok or not SafeValue(list) or type(list) ~= "table" then
-		return activeEnchantArt[slotKey]
-	end
-	local uncertain = false
-	for _, info in pairs(list) do
-		if not SafeValue(info) or type(info) ~= "table" then
-			uncertain = true
-		else
-			local etype = SafeValue(info.enchantType)
-			local present = SafeValue(info.hasEnchant)
-			if etype == nil or present == nil then
+		uncertain = true
+	else
+		for _, info in pairs(list) do
+			if not SafeValue(info) or type(info) ~= "table" then
 				uncertain = true
-			elseif present and (etype == Enum.ItemEnchantType.Temporary or etype == Enum.ItemEnchantType.Imbue) then
-				local art = ResolveEnchantIcon(SafeValue(info.enchantID), SafeValue(info.enchantIconID))
-				activeEnchantArt[slotKey] = art
-				return art
+			else
+				local etype = SafeValue(info.enchantType)
+				local present = SafeValue(info.hasEnchant)
+				if etype == nil or present == nil then
+					uncertain = true
+				elseif present and (etype == Enum.ItemEnchantType.Temporary or etype == Enum.ItemEnchantType.Imbue) then
+					local art = ResolveEnchantIcon(SafeValue(info.enchantID), SafeValue(info.enchantIconID))
+					activeEnchantArt[slotKey] = art
+					return art
+				end
 			end
 		end
 	end
@@ -976,21 +977,11 @@ local function ApplyEnchantIcon(entry, forceTexCoord)
 	if not (entry.enchantOverlay and entry.enchantIcon and entry.enchantSlot) then
 		return
 	end
-	if not Merlin.CanAccessObject(entry.enchantOverlay) or not Merlin.CanAccessObject(entry.enchantIcon) then
+	if Merlin.IsRestricted()
+		or not Merlin.CanAccessObject(entry.enchantOverlay)
+		or not Merlin.CanAccessObject(entry.enchantIcon)
+	then
 		return
-	end
-	if Merlin.CanAccessObject(entry.button) then
-		local shown = entry.button:IsShown()
-		if (not issecretvalue or not issecretvalue(shown))
-			and (not canaccessvalue or canaccessvalue(shown))
-			and shown == false
-		then
-			if entry.lastEnchantShown ~= false then
-				entry.enchantOverlay:Hide()
-				entry.lastEnchantShown = false
-			end
-			return
-		end
 	end
 	local useEnchant = Merlin.db and Merlin.db.enchants and Merlin.db.enchants.useEnchantIcon
 	local art = (useEnchant and IsEnchantModeActive(entry.enchantMode)) and activeEnchantArt[entry.enchantSlot] or nil
@@ -1002,11 +993,6 @@ local function ApplyEnchantIcon(entry, forceTexCoord)
 		end
 		if forceTexCoord then
 			SyncEnchantTexCoord(entry)
-		end
-		local alpha = Merlin.GetCurrentCombatAlpha and Merlin.GetCurrentCombatAlpha() or 1
-		if entry.lastEnchantAlpha ~= alpha then
-			entry.enchantOverlay:SetAlpha(alpha)
-			entry.lastEnchantAlpha = alpha
 		end
 		if entry.lastEnchantShown ~= true then
 			entry.enchantOverlay:Show()
@@ -1020,17 +1006,10 @@ local function ApplyEnchantIcon(entry, forceTexCoord)
 	end
 end
 
-function Merlin.SetEnchantOverlayAlpha(alpha)
-	for i = 1, #enchantButtons do
-		local entry = enchantButtons[i]
-		if entry.enchantOverlay and entry.lastEnchantAlpha ~= alpha and Merlin.CanAccessObject(entry.enchantOverlay) then
-			entry.enchantOverlay:SetAlpha(alpha)
-			entry.lastEnchantAlpha = alpha
-		end
-	end
-end
-
 function Merlin.RefreshEnchantIcons()
+	if Merlin.IsRestricted() then
+		return
+	end
 	local enchCfg = Merlin.db and Merlin.db.enchants
 	if not (enchCfg and enchCfg.showWeaponEnchants and enchCfg.useEnchantIcon) then
 		for i = 1, #enchantButtons do
@@ -1272,12 +1251,11 @@ function Merlin.InitializeAuraButton(kind, button, enchantSlot, enchantMode)
 		end
 	end
 
-	-- Addon-owned overlay on UIParent anchored to icon BEFORE native adoption,
-	-- so updating the enchant texture never touches restricted CustomAuraButton descendants.
+	-- Child of host so hiding the native CustomAuraButton in combat hides the
+	-- overlay automatically; texture updates run whenever auras are not restricted.
 	local enchantOverlay, enchantIcon
 	if (kind == "enchant" or kind == "enchant_detached") and enchantSlot then
-		enchantOverlay = CreateFrame("Frame", nil, UIParent, "DisableUntrustedLayoutScriptsTemplate")
-		enchantOverlay:SetFrameStrata(button:GetFrameStrata() or "LOW")
+		enchantOverlay = CreateFrame("Frame", nil, host)
 		enchantOverlay:SetFrameLevel(host:GetFrameLevel() + 1)
 		enchantOverlay:SetAllPoints(icon)
 		enchantOverlay:EnableMouse(false)
