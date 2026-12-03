@@ -31,6 +31,8 @@ Use `/merlin unlock` to drag the groups. Anchor them to the screen, minimap, or 
 
 The preview strip updates as you change icon size, timer and stack text, cooldown swipes, and dispel badges. Pick from six timer formats and set warning colors, countdown thresholds, and sub-10-second decimals. Forever's native aura buttons handle the actual effects, tooltips, and right-click buff cancellation.
 
+Under **Debuffs → Stacks & cooldown**, pick an **Icon corner** and use **Offset X/Y** to move the dispel badge relative to it. Hover either X/Y field and scroll to adjust it one step at a time, or click to type a value. This also works for timer, stack, and group position offsets.
+
 ## Masque skins and custom border textures
 
 ### Masque skins
@@ -47,11 +49,27 @@ Pick a texture from **Settings → Border → Texture**. Install **LibSharedMedi
 
 ![Merlin Settings with border and timer colors, profile reset controls, and import and export buttons.](.github/showcase/settings-preview.png)
 
+Under **Settings → Appearance**, UI opacity defaults to **95%** and icon zoom to **2%**. Priests can change the **Priest Accent** color beside **Use Masque**.
+
 Pick **Default**, **Role**, or **Class** independently for each group. For example, give your healer a prominent Debuffs group while keeping your usual Buffs layout. Share a full setup or just selected overrides with `!MERLIN1!` import and export strings.
 
 ## Get started
 
 Install Merlin for **WoW Forever 1.60.1+** using the CurseForge app, or download the ZIP from [CurseForge Files](https://www.curseforge.com/wow/addons/merlin/files) and extract the `Merlin` folder into `World of Warcraft/_forever_/Interface/AddOns/`. Restart the game or run `/reload`.
+
+### Minimap button and shortcuts
+
+The minimap button is shown by default. To show or hide it, open Merlin with `/merlin` and use **Settings → Minimap Button** just above **Profiles & reset**.
+
+| Minimap action | What it does |
+| --- | --- |
+| Left-click | Open or close Merlin Settings. |
+| Right-click | Lock or unlock the aura movers. |
+| Middle-click | Hide the minimap button immediately. |
+
+If the button is hidden, reopen Merlin with `/merlin` or turn on **Show Minimap Button** under **Blizzard Settings → AddOns → Merlin**. That page also shows the installed version, shortcuts, and copyable GitHub and CurseForge links. The AddOn Compartment entry and Data Broker launcher also open Merlin on left-click and lock or unlock the movers on right-click.
+
+### Slash commands
 
 | Command | Action |
 | --- | --- |
