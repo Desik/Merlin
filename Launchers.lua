@@ -5,21 +5,31 @@ local showMinimap
 
 function Merlin.SetMinimapShown(shown)
 	Merlin.db.minimap.hide = not shown
-	showMinimap:SetChecked(shown)
 	if shown then
 		minimap:Show(addonName)
 	else
 		minimap:Hide(addonName)
+		local tooltip = minimap.tooltip
+		if tooltip and tooltip:GetOwner() == minimap:GetMinimapButton(addonName) then
+			tooltip:Hide()
+		end
+	end
+	if showMinimap then
+		showMinimap:SetChecked(shown)
 	end
 	Merlin.RefreshOptions()
 end
 
 function Merlin_OnLauncherClick(source, button)
-	if button == "MiddleButton" and source == minimap:GetMinimapButton(addonName) then
+	if not Merlin.db or not Merlin.db.minimap then return end
+	local isMinimap = source and source == minimap:GetMinimapButton(addonName)
+	if button == "MiddleButton" and isMinimap then
 		Merlin.SetMinimapShown(false)
 		Merlin.Print("Minimap button hidden. To show it again, go to Settings > AddOns > Merlin.")
 	elseif button == "RightButton" then
 		Merlin.SetMoversLocked(not Merlin.db.locked)
+	elseif button == "LeftButton" and isMinimap then
+		Merlin.ToggleOptions()
 	else
 		Merlin.OpenOptions()
 	end
@@ -31,27 +41,49 @@ local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
 	icon = icon,
 	OnClick = Merlin_OnLauncherClick,
 	OnTooltipShow = function(tooltip)
+		local isMinimap = tooltip.GetOwner and tooltip:GetOwner() == minimap:GetMinimapButton(addonName)
 		tooltip:AddLine("Merlin")
-		tooltip:AddLine("Left-click to open settings.", 1, 1, 1)
+		tooltip:AddLine(isMinimap and "Left-click to toggle settings." or "Left-click to open settings.", 1, 1, 1)
 		tooltip:AddLine(Merlin.db.locked and "Right-click to unlock aura movers." or "Right-click to lock aura movers.", 1, 1, 1)
-		if tooltip.GetOwner and tooltip:GetOwner() == minimap:GetMinimapButton(addonName) then
+		if isMinimap then
+			tooltip:AddLine("Drag to move this button.", 1, 1, 1)
 			tooltip:AddLine("Middle-click to hide the minimap button.", 1, 1, 1)
 		end
 	end,
 })
 
-local function AddHelpSection(panel, anchor, x, y, title, text)
+local LABEL_WIDTH = 105
+
+local function AddSectionHeading(panel, anchor, x, title)
 	local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	heading:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x, y)
+	heading:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x, -20)
 	heading:SetText(title)
 
-	local body = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	body:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
-	body:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
-	body:SetJustifyH("LEFT")
-	body:SetSpacing(6)
-	body:SetText(text)
-	return body
+	local rule = panel:CreateTexture(nil, "ARTWORK")
+	rule:SetPoint("LEFT", heading, "RIGHT", 10, 0)
+	rule:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
+	rule:SetHeight(1)
+	rule:SetColorTexture(1, 0.82, 0.35, 0.24)
+	return heading
+end
+
+local function AddHelpSection(panel, anchor, x, title, rows)
+	local heading = AddSectionHeading(panel, anchor, x, title)
+	local previous = heading
+	for _, row in ipairs(rows) do
+		local description = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		description:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", previous == heading and LABEL_WIDTH or 0, -10)
+		description:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
+		description:SetJustifyH("LEFT")
+		description:SetTextColor(0.8, 0.8, 0.8)
+		description:SetText(row[2])
+
+		local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		label:SetPoint("TOPLEFT", description, "TOPLEFT", -LABEL_WIDTH, 0)
+		label:SetText(row[1])
+		previous = description
+	end
+	return previous, -LABEL_WIDTH
 end
 
 local function AddLink(panel, anchor, x, label, url)
@@ -73,7 +105,7 @@ local function AddLink(panel, anchor, x, label, url)
 	end)
 
 	local caption = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	caption:SetPoint("TOPLEFT", link, "TOPLEFT", -76, -4)
+	caption:SetPoint("TOPLEFT", link, "TOPLEFT", -LABEL_WIDTH, -4)
 	caption:SetText(label)
 	return link
 end
@@ -90,7 +122,7 @@ local function RegisterSettingsPage()
 	title:SetText("Merlin")
 
 	local version = C_AddOns.GetAddOnMetadata(addonName, "Version")
-	if not version or version == "" or version == "@project-version@" then
+	if not version or version == "" or version:sub(1, 1) == "@" then
 		version = "Development build"
 	end
 	local versionText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -100,7 +132,7 @@ local function RegisterSettingsPage()
 	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	open:SetSize(142, 24)
 	open:SetPoint("TOPLEFT", artwork, "BOTTOMLEFT", 0, -16)
-	open:SetText("Open Merlin")
+	open:SetText("Open settings")
 	open:SetScript("OnClick", function()
 		if Merlin.OpenOptions() then
 			HideUIPanel(SettingsPanel)
@@ -114,30 +146,48 @@ local function RegisterSettingsPage()
 	showMinimap:SetScript("OnClick", function(self)
 		Merlin.SetMinimapShown(self:GetChecked())
 	end)
-
-	local mouseHelp = AddHelpSection(panel, showMinimap, 4, -18, "Mouse shortcuts",
-		"|cffffd100Right-click|r the minimap button, Data Broker block, or AddOn Compartment entry to lock or unlock the aura movers.\n"
-		.. "|cffffd100Middle-click|r the minimap button to hide it.")
-	local slashHelp = AddHelpSection(panel, mouseHelp, 0, -22, "Slash commands",
-		"|cffffd100/merlin|r — Open or close Merlin settings.\n"
-		.. "|cffffd100/merlin unlock|r — Show the aura movers.\n"
-		.. "|cffffd100/merlin lock|r — Lock the aura movers.")
-
-	local links = AddHelpSection(panel, slashHelp, 0, -22, "Links",
-		"Select a URL and press Ctrl+C (Cmd+C on Mac) to copy it.")
-	local website = C_AddOns.GetAddOnMetadata(addonName, "X-Website")
-	local github = AddLink(panel, links, 76, "GitHub", website)
-	AddLink(panel, github, 0, "CurseForge", "https://www.curseforge.com/wow/addons/merlin")
-
 	panel:SetScript("OnShow", function()
 		showMinimap:SetChecked(not Merlin.db.minimap.hide)
 	end)
+
+	local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	hint:SetPoint("TOPLEFT", showMinimap, "BOTTOMLEFT", 4, -3)
+	hint:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
+	hint:SetJustifyH("LEFT")
+	hint:SetTextColor(0.72, 0.72, 0.72)
+	hint:SetText("Also available in Merlin settings under |cffffd166Settings > Minimap Button|r.")
+
+	local mouseHelp, headingOffset = AddHelpSection(panel, hint, 0, "Mouse shortcuts", {
+		{ "Left-click", "Toggle settings from the minimap, or open them from the broker or compartment." },
+		{ "Right-click", "Lock or unlock the aura movers from any launcher." },
+		{ "Drag", "Move the Merlin button around the minimap." },
+		{ "Middle-click", "Hide the minimap button. Use the checkbox above to bring it back." },
+	})
+	local slashHelp, slashOffset = AddHelpSection(panel, mouseHelp, headingOffset, "Slash commands", {
+		{ "/merlin", "Open or close the Merlin settings window." },
+		{ "/merlin unlock", "Show the aura movers." },
+		{ "/merlin lock", "Lock the aura movers." },
+	})
+
+	local linksHeading = AddSectionHeading(panel, slashHelp, slashOffset, "Links")
+	local website = C_AddOns.GetAddOnMetadata(addonName, "X-Website")
+	local github = AddLink(panel, linksHeading, LABEL_WIDTH, "GitHub", website)
+	local curseforge = AddLink(panel, github, 0, "CurseForge", "https://www.curseforge.com/wow/addons/merlin")
+
+	local copyHint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	copyHint:SetPoint("TOPLEFT", curseforge, "BOTTOMLEFT", -LABEL_WIDTH, -6)
+	copyHint:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
+	copyHint:SetJustifyH("LEFT")
+	copyHint:SetTextColor(0.72, 0.72, 0.72)
+	copyHint:SetText("Select a URL and press Ctrl+C (Cmd+C on Mac) to copy it.")
 
 	local category = Settings.RegisterCanvasLayoutCategory(panel, "Merlin")
 	Settings.RegisterAddOnCategory(category)
 end
 
 function Merlin.InitializeLaunchers()
-	minimap:Register(addonName, launcher, Merlin.db.minimap)
+	-- The TOC owns compartment registration.
+	Merlin.db.minimap.showInCompartment = nil
 	RegisterSettingsPage()
+	minimap:Register(addonName, launcher, Merlin.db.minimap)
 end
