@@ -4,6 +4,8 @@ local minimap = LibStub("LibDBIcon-1.0")
 local showMinimap
 
 function Merlin.SetMinimapShown(shown)
+	if not Merlin.db or not Merlin.db.minimap then return end
+	shown = shown == true
 	Merlin.db.minimap.hide = not shown
 	if shown then
 		minimap:Show(addonName)
@@ -23,34 +25,27 @@ end
 function Merlin_OnLauncherClick(source, button)
 	if not Merlin.db or not Merlin.db.minimap then return end
 	local isMinimap = source and source == minimap:GetMinimapButton(addonName)
-	if button == "MiddleButton" and isMinimap then
-		Merlin.SetMinimapShown(false)
-		Merlin.Print("Minimap button hidden. To show it again, go to Settings > AddOns > Merlin.")
+	if button == "LeftButton" then
+		Merlin.ToggleOptions()
 	elseif button == "RightButton" then
 		Merlin.SetMoversLocked(not Merlin.db.locked)
-	elseif button == "LeftButton" then
-		Merlin.ToggleOptions()
-	else
-		Merlin.OpenOptions()
+	elseif button == "MiddleButton" and isMinimap then
+		Merlin.SetMinimapShown(false)
+		Merlin.Print("Minimap button hidden. Restore it in Settings > AddOns > Merlin.")
 	end
 end
 
-local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
-	type = "launcher",
-	label = "Merlin",
-	icon = icon,
-	OnClick = Merlin_OnLauncherClick,
-	OnTooltipShow = function(tooltip)
-		local isMinimap = tooltip.GetOwner and tooltip:GetOwner() == minimap:GetMinimapButton(addonName)
-		tooltip:AddLine("Merlin")
-		tooltip:AddLine("Left-click to toggle settings.", 1, 1, 1)
-		tooltip:AddLine(Merlin.db.locked and "Right-click to unlock aura movers." or "Right-click to lock aura movers.", 1, 1, 1)
-		if isMinimap then
-			tooltip:AddLine("Drag to move this button.", 1, 1, 1)
-			tooltip:AddLine("Middle-click to hide the minimap button.", 1, 1, 1)
-		end
-	end,
-})
+local function ShowLauncherTooltip(tooltip)
+	if not Merlin.db then return end
+	local isMinimap = tooltip.GetOwner and tooltip:GetOwner() == minimap:GetMinimapButton(addonName)
+	tooltip:AddLine("Merlin")
+	tooltip:AddLine("Left-click to toggle settings.", 1, 1, 1)
+	tooltip:AddLine(Merlin.db.locked and "Right-click to unlock aura movers." or "Right-click to lock aura movers.", 1, 1, 1)
+	if isMinimap then
+		tooltip:AddLine("Drag to move this button.", 1, 1, 1)
+		tooltip:AddLine("Middle-click to hide this button.", 1, 1, 1)
+	end
+end
 
 local LABEL_WIDTH = 105
 
@@ -189,5 +184,12 @@ function Merlin.InitializeLaunchers()
 	-- The TOC owns compartment registration.
 	Merlin.db.minimap.showInCompartment = nil
 	RegisterSettingsPage()
+	local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
+		type = "launcher",
+		label = "Merlin",
+		icon = icon,
+		OnClick = Merlin_OnLauncherClick,
+		OnTooltipShow = ShowLauncherTooltip,
+	})
 	minimap:Register(addonName, launcher, Merlin.db.minimap)
 end

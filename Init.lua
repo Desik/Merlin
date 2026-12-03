@@ -907,7 +907,11 @@ InitializeDatabase = function()
 		db.minimap = {}
 	end
 	db.minimap.hide = db.minimap.hide == true
-	db.minimap.minimapPos = ClampNumber(db.minimap.minimapPos, 225, 0, 360)
+	local angle = db.minimap.minimapPos
+	if type(angle) ~= "number" or angle ~= angle or math.abs(angle) == math.huge then
+		angle = 247
+	end
+	db.minimap.minimapPos = angle % 360
 
 	for _, key in ipairs(GLOBAL_BOOL_KEYS) do
 		if type(db[key]) ~= "boolean" then
