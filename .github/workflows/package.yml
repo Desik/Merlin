@@ -131,7 +131,18 @@ jobs:
         shell: bash
         run: |
           archive="$RUNNER_TEMP/Merlin-$DEV_VERSION.zip"
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          # Wait for the REST Artifacts API to index the upload-artifact@v4 blob.
+          for attempt in 1 2 3 4 5 6; do
+            if gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"; then
+              break
+            fi
+            rm -f "$archive"
+            if [ "$attempt" -eq 6 ]; then
+              echo "Failed to download artifact $ARTIFACT_ID after $attempt attempts." >&2
+              exit 1
+            fi
+            sleep $((attempt * 2))
+          done
           python .github/scripts/verify-package.py --archive "$archive" --version "$DEV_VERSION"
 
       - name: Publish verified Dev ZIP as a CurseForge alpha
