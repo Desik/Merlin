@@ -28,7 +28,7 @@ function Merlin_OnLauncherClick(source, button)
 		Merlin.Print("Minimap button hidden. To show it again, go to Settings > AddOns > Merlin.")
 	elseif button == "RightButton" then
 		Merlin.SetMoversLocked(not Merlin.db.locked)
-	elseif button == "LeftButton" and isMinimap then
+	elseif button == "LeftButton" then
 		Merlin.ToggleOptions()
 	else
 		Merlin.OpenOptions()
@@ -43,7 +43,7 @@ local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
 	OnTooltipShow = function(tooltip)
 		local isMinimap = tooltip.GetOwner and tooltip:GetOwner() == minimap:GetMinimapButton(addonName)
 		tooltip:AddLine("Merlin")
-		tooltip:AddLine(isMinimap and "Left-click to toggle settings." or "Left-click to open settings.", 1, 1, 1)
+		tooltip:AddLine("Left-click to toggle settings.", 1, 1, 1)
 		tooltip:AddLine(Merlin.db.locked and "Right-click to unlock aura movers." or "Right-click to lock aura movers.", 1, 1, 1)
 		if isMinimap then
 			tooltip:AddLine("Drag to move this button.", 1, 1, 1)
@@ -158,7 +158,7 @@ local function RegisterSettingsPage()
 	hint:SetText("Also available in Merlin settings under |cffffd166Settings > Minimap Button|r.")
 
 	local mouseHelp, headingOffset = AddHelpSection(panel, hint, 0, "Mouse shortcuts", {
-		{ "Left-click", "Toggle settings from the minimap, or open them from the broker or compartment." },
+		{ "Left-click", "Toggle settings from any launcher." },
 		{ "Right-click", "Lock or unlock the aura movers from any launcher." },
 		{ "Drag", "Move the Merlin button around the minimap." },
 		{ "Middle-click", "Hide the minimap button. Use the checkbox above to bring it back." },
