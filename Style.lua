@@ -386,7 +386,7 @@ function Merlin.PositionCountText(fs, relativeTo, cfg)
 end
 
 function Merlin.ApplyIconTexCoord(texture)
-	local zoom = Merlin.db and Merlin.db.iconZoom or 0.08
+	local zoom = Merlin.db and Merlin.db.iconZoom or Merlin.defaults.iconZoom
 	texture:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
 end
 

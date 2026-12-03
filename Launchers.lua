@@ -3,7 +3,7 @@ local icon = C_AddOns.GetAddOnMetadata(addonName, "IconTexture")
 local minimap = LibStub("LibDBIcon-1.0")
 local showMinimap
 
-local function SetMinimapShown(shown)
+function Merlin.SetMinimapShown(shown)
 	Merlin.db.minimap.hide = not shown
 	showMinimap:SetChecked(shown)
 	if shown then
@@ -11,11 +11,12 @@ local function SetMinimapShown(shown)
 	else
 		minimap:Hide(addonName)
 	end
+	Merlin.RefreshOptions()
 end
 
 function Merlin_OnLauncherClick(source, button)
 	if button == "MiddleButton" and source == minimap:GetMinimapButton(addonName) then
-		SetMinimapShown(false)
+		Merlin.SetMinimapShown(false)
 		Merlin.Print("Minimap button hidden. To show it again, go to Settings > AddOns > Merlin.")
 	elseif button == "RightButton" then
 		Merlin.SetMoversLocked(not Merlin.db.locked)
@@ -53,6 +54,30 @@ local function AddHelpSection(panel, anchor, x, y, title, text)
 	return body
 end
 
+local function AddLink(panel, anchor, x, label, url)
+	local link = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+	link:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x, -8)
+	link:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
+	link:SetHeight(22)
+	link:SetAutoFocus(false)
+	link:SetText(url)
+	link:SetCursorPosition(0)
+	link:SetScript("OnTextChanged", function(self, userInput)
+		if userInput then
+			self:SetText(url)
+			self:HighlightText()
+		end
+	end)
+	link:SetScript("OnEnterPressed", function(self)
+		self:ClearFocus()
+	end)
+
+	local caption = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	caption:SetPoint("TOPLEFT", link, "TOPLEFT", -76, -4)
+	caption:SetText(label)
+	return link
+end
+
 local function RegisterSettingsPage()
 	local panel = CreateFrame("Frame")
 	local artwork = panel:CreateTexture(nil, "ARTWORK")
@@ -84,19 +109,25 @@ local function RegisterSettingsPage()
 
 	showMinimap = CreateFrame("CheckButton", nil, panel, "CheckboxWithLabelTemplate")
 	showMinimap:SetPoint("TOPLEFT", open, "BOTTOMLEFT", -4, -12)
-	showMinimap.Text:SetText("Show minimap button")
+	showMinimap.Text:SetText("Show Minimap Button")
 	showMinimap:SetHitRectInsets(0, -(3 + showMinimap.Text:GetStringWidth()), 0, 0)
 	showMinimap:SetScript("OnClick", function(self)
-		SetMinimapShown(self:GetChecked())
+		Merlin.SetMinimapShown(self:GetChecked())
 	end)
 
 	local mouseHelp = AddHelpSection(panel, showMinimap, 4, -18, "Mouse shortcuts",
 		"|cffffd100Right-click|r the minimap button, Data Broker block, or AddOn Compartment entry to lock or unlock the aura movers.\n"
 		.. "|cffffd100Middle-click|r the minimap button to hide it.")
-	AddHelpSection(panel, mouseHelp, 0, -22, "Slash commands",
+	local slashHelp = AddHelpSection(panel, mouseHelp, 0, -22, "Slash commands",
 		"|cffffd100/merlin|r — Open or close Merlin settings.\n"
 		.. "|cffffd100/merlin unlock|r — Show the aura movers.\n"
 		.. "|cffffd100/merlin lock|r — Lock the aura movers.")
+
+	local links = AddHelpSection(panel, slashHelp, 0, -22, "Links",
+		"Select a URL and press Ctrl+C (Cmd+C on Mac) to copy it.")
+	local website = C_AddOns.GetAddOnMetadata(addonName, "X-Website")
+	local github = AddLink(panel, links, 76, "GitHub", website)
+	AddLink(panel, github, 0, "CurseForge", "https://www.curseforge.com/wow/addons/merlin")
 
 	panel:SetScript("OnShow", function()
 		showMinimap:SetChecked(not Merlin.db.minimap.hide)

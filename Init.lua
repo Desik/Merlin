@@ -38,7 +38,7 @@ local cachedClassFile, cachedClassLocalized
 
 Merlin.defaults = {
 	locked = true,
-	windowOpacity = 0.94,
+	windowOpacity = 0.95,
 	navCollapsed = true,
 	useMasque = true,
 	hideTooltipInCombat = false,
@@ -49,7 +49,7 @@ Merlin.defaults = {
 	borderSize = 1,
 	borderInset = 0,
 	borderAlpha = 1.0,
-	iconZoom = 0.08,
+	iconZoom = 0.02,
 	warnThreshold = 30,
 	urgentThreshold = 5,
 	durationRounding = "NEAREST",

@@ -18,6 +18,7 @@ local PAD = UI.PAD
 local COL_GAP, COL_INSET = 8, 8
 local CARD_W = (WIDTH - NAV_W - PAD * 2 - COL_GAP) / 2
 local COL_W = CARD_W - COL_INSET * 2
+local COLOR_LABEL_W = 112
 local PREVIEW_H = 70
 local PREVIEW_TOP = 38
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -172,7 +173,7 @@ local function CreateColorRow(parent, y, label, get, set)
 			set(r, g, b)
 			QueueColorRefresh()
 		end
-	end, { withAlpha = false, labelWidth = 112, tip = "Click to set color." })
+	end, { withAlpha = false, labelWidth = COLOR_LABEL_W, tip = "Click to set color." })
 	return PlaceRow(row, y, 24)
 end
 
@@ -1209,7 +1210,7 @@ local function BuildSettingsPage(main)
 		ApplyWindowOpacity()
 	end)
 	ly = CreateSliderRow(leftCol, ly, "UI opacity", 50, 100, 1,
-		function() return math.floor((Merlin.db.windowOpacity or 0.94) * 100 + 0.5) end,
+		function() return math.floor(Merlin.db.windowOpacity * 100 + 0.5) end,
 		function(v)
 			Merlin.db.windowOpacity = v / 100
 			ApplyWindowOpacity()
@@ -1225,19 +1226,39 @@ local function BuildSettingsPage(main)
 		return hasMasque and Merlin.db.useMasque
 	end
 	ly = CreateSliderRow(leftCol, ly, "Icon zoom", 0, 15, 1,
-		function() return math.floor((Merlin.db.iconZoom or 0.08) * 100 + 0.5) end,
+		function() return math.floor(Merlin.db.iconZoom * 100 + 0.5) end,
 		function(v) Merlin.db.iconZoom = v / 100 end,
 		FormatPercent,
 		{ disabledFn = MasqueActive }
 	)
-	ly = CreateCheckRow(leftCol, ly, "Use Masque",
+	local useMasque = UI.checkbox(leftCol, "Use Masque",
 		function() return Merlin.db.useMasque end,
-		function(v)
+		RequestingSetter(function(v)
 			Merlin.db.useMasque = v
 			ShowStatus("Reload (/reload) to apply Masque change.")
-		end,
-		function() return not hasMasque end
+		end), COLOR_LABEL_W, nil, 14
 	)
+	useMasque:SetPoint("TOPLEFT", 0, ly)
+	useMasque:SetDisabled(not hasMasque)
+	RegisterRefreshFn(useMasque.Refresh)
+	if Merlin.IsPriest() then
+		local priestColor = UI.colorSwatch(leftCol,
+			function() return Merlin.db.colors.priestAccent end,
+			function(r, g, b)
+				if not UI.WritesBlocked() then
+					Merlin.db.colors.priestAccent = { r, g, b }
+					ApplyAccentColor()
+					QueueColorRefresh()
+				end
+			end, 22
+		)
+		priestColor:SetPoint("LEFT", useMasque, "RIGHT")
+		local label = Text(leftCol, "Priest Accent")
+		label:SetPoint("LEFT", priestColor, "RIGHT", 4, 0)
+		RegisterRefreshFn(priestColor.Refresh)
+		UI.tip(priestColor, "Priest Accent", "Click to set the Priest accent color.")
+	end
+	ly = ly - 24
 
 	ly = ly - 8
 	ly = CreateSection(leftCol, ly, "Behavior", function()
@@ -1359,22 +1380,17 @@ local function BuildSettingsPage(main)
 		{ disabledFn = BorderOff }
 	)
 
-	if Merlin.IsPriest() then
-		ry = ry - 6
-		local priestSep = Fill(rightCol, T.control)
-		priestSep:ClearAllPoints()
-		priestSep:SetPoint("TOPLEFT", 0, ry)
-		priestSep:SetPoint("TOPRIGHT", 0, ry)
-		priestSep:SetHeight(1)
-		ry = ry - 8
-		ry = CreateColorRow(rightCol, ry, "Priest accent",
-			function() return Merlin.db.colors.priestAccent end,
-			function(r, g, b)
-				Merlin.db.colors.priestAccent = { r, g, b }
-				ApplyAccentColor()
-			end
-		)
-	end
+	ry = ry - 6
+	local separator = Fill(rightCol, T.control)
+	separator:ClearAllPoints()
+	separator:SetPoint("TOPLEFT", 0, ry)
+	separator:SetPoint("TOPRIGHT", 0, ry)
+	separator:SetHeight(1)
+	ry = ry - 8
+	ry = PlaceRow(UI.checkbox(rightCol, "Minimap Button",
+		function() return not Merlin.db.minimap.hide end,
+		Merlin.SetMinimapShown, COL_W, nil, 14
+	), ry, 24)
 
 	ry = ry - 6
 	ry = CreateSection(rightCol, ry, "Profiles & reset")
@@ -1492,7 +1508,7 @@ shell = UI.CreateShell({
 	wordmark = { style = "diamonds", text = "Merlin" },
 	toastPlacement = "below",
 	toastTextColor = T.accent,
-	getOpacity = function() return Merlin.db.windowOpacity or 0.94 end,
+	getOpacity = function() return Merlin.db and Merlin.db.windowOpacity or Merlin.defaults.windowOpacity end,
 	closeInCombat = true,
 	closeOnRestricted = true,
 	defaultPage = "buffs",
