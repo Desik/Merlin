@@ -117,6 +117,8 @@ Merlin.defaults = {
 		showDispelIcon = true,
 		dispelIconStyle = "BLIZZARD",
 		dispelIconAnchor = "BOTTOMLEFT",
+		dispelIconOffsetX = 0,
+		dispelIconOffsetY = 0,
 		dispelIconSize = 17,
 		fontName = "Default",
 		fontOutline = "OUTLINE",
@@ -329,6 +331,8 @@ local function SanitizeGroup(saved, def, isBuff)
 	if def.dispelIconStyle ~= nil then
 		saved.dispelIconStyle = ValidateEnum(saved.dispelIconStyle, VALID_DISPEL_ICON_STYLE, def.dispelIconStyle)
 		saved.dispelIconAnchor = ValidateEnum(saved.dispelIconAnchor, VALID_CORNER, def.dispelIconAnchor)
+		saved.dispelIconOffsetX = math.floor(ClampNumber(saved.dispelIconOffsetX, def.dispelIconOffsetX, -32, 32) + 0.5)
+		saved.dispelIconOffsetY = math.floor(ClampNumber(saved.dispelIconOffsetY, def.dispelIconOffsetY, -32, 32) + 0.5)
 		saved.dispelIconSize = math.floor(ClampNumber(saved.dispelIconSize, def.dispelIconSize, 8, 32) + 0.5)
 	end
 	saved.aspect = nil

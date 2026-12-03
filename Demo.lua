@@ -407,6 +407,8 @@ local function ApplyDemoButton(btn, item, kind, style, px, now)
 		else
 			local diamondCfg = {
 				dispelIconAnchor = style.dispelIconAnchor,
+				dispelIconOffsetX = style.dispelIconOffsetX,
+				dispelIconOffsetY = style.dispelIconOffsetY,
 				dispelIconSize = math.max(4, math.floor((style.dispelIconSize or 14) * 0.55 + 0.5)),
 			}
 			badge:SetTexture(WHITE)

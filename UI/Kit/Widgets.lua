@@ -805,9 +805,19 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
         return opts.format and opts.format(v) or tostring(v)
     end
 
+    local function save(v)
+        if stepVal then
+            v = minVal + math.floor((v - minVal) / stepVal + 0.5) * stepVal
+        end
+        set(math.max(minVal, math.min(maxVal, tonumber(("%.6f"):format(v)))))
+    end
+
     function box.SetDisabled(_, off)
         box.disabled = off and true or nil
         box:EnableMouse(not off)
+        if opts.mouseWheel then
+            box:EnableMouseWheel(not off)
+        end
         box:SetAlpha(off and 0.45 or 1)
         if off and box:HasFocus() then
             box.cancel = true
@@ -857,11 +867,7 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
             if opts.isPercent and not (raw:find("%.") and v <= 1) then
                 v = v / 100
             end
-            if stepVal then
-                v = minVal + math.floor((v - minVal) / stepVal + 0.5) * stepVal
-            end
-            v = math.max(minVal, math.min(maxVal, tonumber(("%.6f"):format(v))))
-            set(v)
+            save(v)
         end
         self:SetText("")
         box.Refresh()
@@ -872,11 +878,27 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
         self.cancel = true
         self:ClearFocus()
     end)
+    if opts.mouseWheel then
+        box:EnableMouseWheel(true)
+        box:SetScript("OnMouseWheel", function(self, delta)
+            if self.disabled or UI.WritesBlocked() then
+                return
+            end
+            if self:HasFocus() then
+                self:ClearFocus()
+            end
+            local v = get()
+            if v ~= nil then
+                save(v + delta * (stepVal or 1))
+                self:Refresh()
+            end
+        end)
+    end
     return box
 end
 
 -- Paired X / Y number inputs in a 40/60 row with Tab switching between fields.
--- opts: { step = 1, disabled = fn, tip = string, height = UI.ROW, compact = true, centered = true }
+-- opts: { step = 1, disabled = fn, tip = string, height = UI.ROW, compact = true, centered = true, mouseWheel = false }
 function UI.pairRow(parent, label, min, max, getX, setX, getY, setY, opts)
     opts = opts or {}
     local row = CreateFrame("Frame", nil, parent)
@@ -890,7 +912,7 @@ function UI.pairRow(parent, label, min, max, getX, setX, getY, setY, opts)
 
     local centered = opts.centered ~= false
     local compact = opts.compact ~= false
-    local boxOpts = { min = min, max = max, step = opts.step }
+    local boxOpts = { min = min, max = max, step = opts.step, mouseWheel = opts.mouseWheel }
     local xBox = UI.numberBox(controls, 44, getX, setX, centered, compact, boxOpts)
     local yBox = UI.numberBox(controls, 44, getY, setY, centered, compact, boxOpts)
     xBox:SetPoint("LEFT")

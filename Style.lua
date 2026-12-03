@@ -55,17 +55,21 @@ local function GetDispelIconOptions(cfg)
 	return DISPEL_ICON_OPTS, "diamond"
 end
 
--- Badge centred on the chosen icon corner, nudged 2px inward.
+-- Keep the 2px inset from the chosen corner as the zero-offset position.
 local function PositionDispelBadge(badge, button, cfg)
 	local corner = cfg.dispelIconAnchor or "TOPLEFT"
-	local x = corner:find("LEFT") and 2 or -2
-	local y = corner:find("TOP") and -2 or 2
+	local x = (corner:find("LEFT") and 2 or -2) + cfg.dispelIconOffsetX
+	local y = (corner:find("TOP") and -2 or 2) + cfg.dispelIconOffsetY
 	local size = cfg.dispelIconSize or 14
 	badge:SetSize(size, size)
 	badge:ClearAllPoints()
 	badge:SetPoint("CENTER", button, corner, x, y)
 end
 Merlin.PositionDispelBadge = PositionDispelBadge
+
+local function GetDispelBadgePositionSignature(cfg)
+	return cfg.dispelIconAnchor .. "|" .. cfg.dispelIconSize .. "|" .. cfg.dispelIconOffsetX .. "|" .. cfg.dispelIconOffsetY
+end
 
 -- Custom dispel type color map (ColorMixin values expected by CustomAuraButton).
 local cachedDispelColors
@@ -1142,7 +1146,7 @@ local function ApplyButtonDisplay(entry, cfg, font, dMap, dSig, cSig, restricted
 	if entry.dispelHost and Merlin.CanAccessObject(entry.dispelHost) then
 		entry.dispelHost:SetShown(cfg.showDispelIcon == true)
 		if entry.dispelBadge and Merlin.CanAccessObject(entry.dispelBadge) then
-			local badgePosSig = (cfg.dispelIconAnchor or "TOPLEFT") .. "|" .. (cfg.dispelIconSize or 14)
+			local badgePosSig = GetDispelBadgePositionSignature(cfg)
 			if entry.badgePosSig ~= badgePosSig then
 				PositionDispelBadge(entry.dispelBadge, entry.button, cfg)
 				entry.badgePosSig = badgePosSig
@@ -1338,7 +1342,7 @@ function Merlin.InitializeAuraButton(kind, button, enchantSlot, enchantMode)
 		durationSig = nil,
 		durFontSig = font .. "|" .. cfg.durationFontSize .. "|" .. cfg.fontOutline,
 		cntFontSig = font .. "|" .. cfg.countFontSize .. "|" .. cfg.fontOutline,
-		badgePosSig = (cfg.dispelIconAnchor or "TOPLEFT") .. "|" .. (cfg.dispelIconSize or 14),
+		badgePosSig = dispelBadge and GetDispelBadgePositionSignature(cfg),
 		lastEnchantShown = false,
 	}
 	styledButtons[#styledButtons + 1] = entry

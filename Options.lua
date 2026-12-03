@@ -134,6 +134,7 @@ end
 local function CreatePairRow(parent, y, label, min, max, getX, setX, getY, setY, disabled)
 	local row = UI.pairRow(parent, label, min, max, getX, RequestingSetter(setX), getY, RequestingSetter(setY), {
 		disabled = disabled, step = 1, compact = false,
+		mouseWheel = true, tip = "Hover a value and scroll to adjust it, or click to type.",
 	})
 	return PlaceRow(row, y, 24)
 end
@@ -273,9 +274,9 @@ local DURATION_ANCHOR_OPTS = {
 }
 local COUNT_ANCHOR_OPTS = {
 	{ label = "Top right", store = "TOPRIGHT" },
-	{ label = "Bot right", store = "BOTTOMRIGHT" },
+	{ label = "Bottom right", store = "BOTTOMRIGHT" },
 	{ label = "Top left", store = "TOPLEFT" },
-	{ label = "Bot left", store = "BOTTOMLEFT" },
+	{ label = "Bottom left", store = "BOTTOMLEFT" },
 	{ label = "Center", store = "CENTER" },
 }
 local DISPEL_ICON_STYLE_OPTS = {
@@ -286,8 +287,8 @@ local DISPEL_ICON_STYLE_OPTS = {
 local CORNER_OPTS = {
 	{ label = "Top left", store = "TOPLEFT" },
 	{ label = "Top right", store = "TOPRIGHT" },
-	{ label = "Bot left", store = "BOTTOMLEFT" },
-	{ label = "Bot right", store = "BOTTOMRIGHT" },
+	{ label = "Bottom left", store = "BOTTOMLEFT" },
+	{ label = "Bottom right", store = "BOTTOMRIGHT" },
 }
 
 local OUTLINE_OPTS = {
@@ -521,6 +522,8 @@ local function CreatePreviewStrip(parent, cfgKey)
 					local scale = size / cfg.size
 					local badgeCfg = {
 						dispelIconAnchor = cfg.dispelIconAnchor,
+						dispelIconOffsetX = cfg.dispelIconOffsetX * scale,
+						dispelIconOffsetY = cfg.dispelIconOffsetY * scale,
 						dispelIconSize = math.max(4, math.floor(cfg.dispelIconSize * scale + 0.5)),
 					}
 					if cfg.dispelIconStyle == "BLIZZARD" and atlas then
@@ -883,7 +886,10 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			"showCooldownSwipe", "reverseCooldownSwipe",
 		})
 		if cfgKey == "debuffs" then
-			ResetKeys({ "showDispelIcon", "dispelIconStyle", "dispelIconAnchor", "dispelIconSize" })
+			ResetKeys({
+				"showDispelIcon", "dispelIconStyle", "dispelIconAnchor", "dispelIconSize",
+				"dispelIconOffsetX", "dispelIconOffsetY",
+			})
 		end
 	end)
 	ry = CreateSliderRow(rightCol, ry, "Stacks", 8, 24, 1,
@@ -941,10 +947,17 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			function(v) Merlin.db.debuffs.dispelIconStyle = v end,
 			{ disabledFn = badgeOff }
 		)
-		CreateChoiceRow(rightCol, ry, "Icon corner", CORNER_OPTS,
+		ry = CreateChoiceRow(rightCol, ry, "Icon corner", CORNER_OPTS,
 			function() return Merlin.db.debuffs.dispelIconAnchor end,
 			function(v) Merlin.db.debuffs.dispelIconAnchor = v end,
 			{ disabledFn = badgeOff }
+		)
+		CreatePairRow(rightCol, ry, "Offset X/Y", -32, 32,
+			function() return Merlin.db.debuffs.dispelIconOffsetX end,
+			function(v) Merlin.db.debuffs.dispelIconOffsetX = v end,
+			function() return Merlin.db.debuffs.dispelIconOffsetY end,
+			function(v) Merlin.db.debuffs.dispelIconOffsetY = v end,
+			badgeOff
 		)
 	elseif cfgKey == "enchants" then
 		ry = ry - 6
