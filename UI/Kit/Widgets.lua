@@ -37,7 +37,7 @@ function UI.button(parent, label, w, h, transparent, opts)
         if b.hover then
             UI.shade(b, T.hover)
         elseif b.active then
-            UI.shade(b, transparent and T.bandStrong or T.pressed)
+            UI.shade(b, b.activeBase or (transparent and T.bandStrong or T.pressed))
         else
             UI.shade(b, b.base)
         end
@@ -238,11 +238,14 @@ end
 
 local MAX_MENU_ITEMS = 12
 local MENU_ITEM_H = 20
-local menu, catcher
+local menu, catcher, anchorPop
 
 function UI.CloseMenu()
     if menu then
         menu:Hide()
+    end
+    if anchorPop then
+        anchorPop:Hide()
     end
 end
 
@@ -326,6 +329,7 @@ end
 -- options: { { label, store, tip?, tipTitle?, disabled?, divider? }, ... }
 -- optsOrOpenUp: boolean (`openUp`) or `{ openUp = bool, maxItems = 12, itemHeight = 20 }`
 local function openMenu(anchor, options, current, pick, optsOrOpenUp)
+    UI.CloseMenu()
     ensureMenu()
     local opts = type(optsOrOpenUp) == "table" and optsOrOpenUp or { openUp = optsOrOpenUp == true }
     local maxItems = opts.maxItems or MAX_MENU_ITEMS
@@ -770,6 +774,252 @@ function UI.choice(parent, label, options, get, set, width, buttonWidth, inherit
     return f
 end
 
+-- Inline segmented choices with optional relative widths per item.
+function UI.segmented(parent, label, options, get, set, opts)
+    opts = opts or {}
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetWidth(300)
+    row.label = UI.text(row, label)
+    row.label:SetPoint("LEFT")
+    row.label:SetWordWrap(false)
+
+    local strip = UI.panel(CreateFrame("Frame", nil, row), T.surface)
+    strip:SetPoint("RIGHT")
+    strip:SetHeight(22)
+    local buttons = {}
+    local totalWeight = 0
+    for i, item in ipairs(options) do
+        local button = UI.button(strip, item.label, 40, 20, true)
+        totalWeight = totalWeight + (item.weight or 1)
+        button.activeBase = T.accentSoft
+        button.label:SetFontObject("GameFontHighlightSmall")
+        button:SetTextColor(T.muted)
+        if i == 1 then
+            button:SetPoint("LEFT", 1, 0)
+        else
+            button:SetPoint("LEFT", buttons[i - 1], "RIGHT", 2, 0)
+        end
+        button:SetScript("OnClick", function()
+            if not button.disabled and not UI.WritesBlocked() and get() ~= item.store then
+                set(item.store)
+                row.Refresh()
+            end
+        end)
+        if item.tip then
+            UI.tip(button, item.label, item.tip)
+        end
+        buttons[i] = button
+    end
+
+    function row.Refresh()
+        columns(row, strip)
+        local width = strip:GetWidth() - 2 * #buttons
+        local off = opts.disabled and opts.disabled()
+        row.label:SetAlpha(off and 0.45 or 1)
+        local current = get()
+        for i, button in ipairs(buttons) do
+            button:SetWidth(math.max(1, width * (options[i].weight or 1) / totalWeight))
+            button:SetActive(options[i].store == current)
+            button:SetDisabled(off)
+        end
+    end
+    return UI.compact(row, opts.height)
+end
+
+local ANCHOR_CELLS = {
+    { "topleft", "Top left" }, { "top", "Top" }, { "topright", "Top right" },
+    { "left", "Left" }, { "center", "Center" }, { "right", "Right" },
+    { "bottomleft", "Bottom left" }, { "bottom", "Bottom" }, { "bottomright", "Bottom right" },
+}
+local ANCHOR_PLACES = {
+    { "inside", "Inside" }, { "edge", "Edge" }, { "outside", "Outside" },
+}
+local ANCHOR_POS_LABEL, ANCHOR_PLACE_LABEL = {}, {}
+for _, cell in ipairs(ANCHOR_CELLS) do ANCHOR_POS_LABEL[cell[1]] = cell[2] end
+for _, place in ipairs(ANCHOR_PLACES) do ANCHOR_PLACE_LABEL[place[1]] = place[2] end
+
+local function ensureAnchorPop()
+    if anchorPop then return end
+    local backdrop = CreateFrame("Button", nil, UIParent)
+    backdrop:SetAllPoints(UIParent)
+    backdrop:SetFrameStrata("FULLSCREEN_DIALOG")
+    backdrop:Hide()
+
+    anchorPop = CreateFrame("Frame", nil, UIParent)
+    anchorPop:SetHeight(74)
+    anchorPop:SetFrameStrata("FULLSCREEN_DIALOG")
+    anchorPop:SetFrameLevel(backdrop:GetFrameLevel() + 10)
+    anchorPop:SetClampedToScreen(true)
+    anchorPop:EnableMouse(true)
+    UI.panel(anchorPop, T.popup)
+    UI.shadow(anchorPop, 6, 0.7)
+    anchorPop:Hide()
+    backdrop:SetScript("OnClick", UI.CloseMenu)
+    anchorPop:SetScript("OnShow", function() backdrop:Show() end)
+    anchorPop:SetScript("OnHide", function()
+        backdrop:Hide()
+        anchorPop.active = nil
+        GameTooltip:Hide()
+    end)
+
+    local grid = UI.panel(CreateFrame("Frame", nil, anchorPop), T.surface)
+    grid:SetSize(60, 60)
+    grid:SetPoint("LEFT", 7, 0)
+    local cells = {}
+    for i, info in ipairs(ANCHOR_CELLS) do
+        local key, label = unpack(info)
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        local button = UI.button(grid, "", 16, 16, true)
+        button.activeBase = T.accentSoft
+        button:SetPoint("TOPLEFT", 3 + col * 19, -3 - row * 19)
+        button.dot = UI.Crisp(button:CreateTexture(nil, "OVERLAY"))
+        button.dot:SetSize(5, 5)
+        button.dot:SetPoint("CENTER")
+        cells[key] = button
+        UI.tip(button, label)
+        button:SetScript("OnClick", function()
+            local ctx = anchorPop.active
+            if ctx and not button.disabled and not UI.WritesBlocked() then
+                ctx.setPos(key)
+                ctx.refresh()
+                anchorPop:Hide()
+            end
+        end)
+    end
+
+    local places = UI.panel(CreateFrame("Frame", nil, anchorPop), T.surface)
+    places:SetSize(68, 60)
+    places:SetPoint("RIGHT", -7, 0)
+    local placeButtons = {}
+    for _, info in ipairs(ANCHOR_PLACES) do
+        local key, label = unpack(info)
+        local button = UI.button(places, label, 64, 18, true)
+        button.activeBase = T.accentSoft
+        button.label:SetFontObject("GameFontHighlightSmall")
+        button:SetTextColor(T.muted)
+        placeButtons[key] = button
+        button:SetScript("OnClick", function()
+            local ctx = anchorPop.active
+            if ctx and not button.disabled and not UI.WritesBlocked() then
+                ctx.setPlace(key)
+                ctx.refresh()
+            end
+        end)
+    end
+
+    function anchorPop.Refresh(ctx, place, pos)
+        local showPlace = ctx.setPlace ~= nil
+        places:SetShown(showPlace)
+        anchorPop:SetWidth(showPlace and 148 or 74)
+        if showPlace then
+            local y = -2
+            for _, info in ipairs(ANCHOR_PLACES) do
+                local key = info[1]
+                local button = placeButtons[key]
+                local available = not ctx.hasPlace or ctx.hasPlace(key)
+                button:SetShown(available)
+                if available then
+                    button:SetPoint("TOPLEFT", 2, y)
+                    button:SetActive(key == place)
+                    y = y - 19
+                end
+            end
+            places:SetHeight(-y + 1)
+        end
+        for key, button in pairs(cells) do
+            local off = not ctx.hasPosition(place, key)
+            local on = key == pos and not off
+            button:SetDisabled(off)
+            button:SetActive(on)
+            setColor(button.dot, on and T.accent or T.muted, off and 0.2 or on and 1 or 0.7)
+        end
+    end
+end
+
+-- Without a Place setter the picker shows only the grid. Optional predicates
+-- limit the supported places and cells to the values the host can store.
+function UI.anchorPicker(parent, label, getPlace, setPlace, getPos, setPos, opts)
+    opts = opts or {}
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetWidth(300)
+    row.label = UI.text(row, label)
+    row.label:SetPoint("LEFT")
+    row.label:SetWordWrap(false)
+
+    local button = UI.button(row, "", 120, 22)
+    button:SetPoint("RIGHT")
+    button.label:ClearAllPoints()
+    button.label:SetPoint("LEFT", 24, 0)
+    button.label:SetPoint("RIGHT", -16, 0)
+    button.label:SetJustifyH("LEFT")
+    button.label:SetWordWrap(false)
+    button.label:SetFontObject("GameFontHighlightSmall")
+    local caret = UI.Glyph(button, "chevron", 10)
+    caret:SetPoint("RIGHT", -5, 0)
+
+    local dots = {}
+    for i, info in ipairs(ANCHOR_CELLS) do
+        local col, line = (i - 1) % 3, math.floor((i - 1) / 3)
+        local dot = UI.Crisp(button:CreateTexture(nil, "ARTWORK"))
+        dot:SetSize(3, 3)
+        dot:SetPoint("LEFT", 6 + col * 5, 5 - line * 5)
+        dots[info[1]] = dot
+    end
+    local ctx = {
+        setPlace = setPlace,
+        setPos = setPos,
+        hasPlace = opts.hasPlace,
+        hasPosition = opts.hasPosition or function(place, pos)
+            return place == "inside" or pos ~= "center"
+        end,
+        refresh = function() row.Refresh() end,
+    }
+
+    function row.Refresh()
+        columns(row, button)
+        local off = opts.disabled and opts.disabled()
+        row.label:SetAlpha(off and 0.45 or 1)
+        button:SetDisabled(off)
+        local place, pos = getPlace(), getPos()
+        local posLabel = ANCHOR_POS_LABEL[pos] or "?"
+        button:SetLabel(setPlace and ((ANCHOR_PLACE_LABEL[place] or "?") .. " · " .. posLabel) or posLabel)
+        for key, dot in pairs(dots) do
+            local on = key == pos
+            setColor(dot, on and T.accent or T.muted, off and 0.25 or on and 1 or 0.45)
+        end
+        caret:Draw("chevron", off and T.faint or T.muted)
+        if anchorPop and anchorPop.active == ctx then
+            if off then
+                anchorPop:Hide()
+            else
+                anchorPop.Refresh(ctx, place, pos)
+            end
+        end
+    end
+
+    button:SetScript("OnClick", function()
+        if button.disabled or UI.WritesBlocked() then return end
+        if anchorPop and anchorPop.active == ctx then
+            anchorPop:Hide()
+            return
+        end
+        UI.CloseMenu()
+        ensureAnchorPop()
+        anchorPop.active = ctx
+        anchorPop:ClearAllPoints()
+        anchorPop:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
+        anchorPop.Refresh(ctx, getPlace(), getPos())
+        anchorPop:Show()
+    end)
+    row:SetScript("OnHide", function()
+        if anchorPop and anchorPop.active == ctx then
+            anchorPop:Hide()
+        end
+    end)
+    UI.tip(button, label, opts.tip or "Choose where this appears on the icon.")
+    return UI.compact(row, opts.height)
+end
+
 -- Number field: Enter or focus loss applies, Escape puts it back.
 function UI.numberBox(parent, width, get, set, centered, compact, opts)
     opts = opts or {}
@@ -781,9 +1031,11 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
     box:SetAutoFocus(false)
     local font = compact and "GameFontHighlightSmall" or "GameFontHighlight"
     box:SetFontObject(font)
-    local align, inset = centered and "CENTER" or "RIGHT", compact and 1 or 2
+    local tag = opts.tag
+    local align, inset = (centered and not tag) and "CENTER" or "RIGHT", compact and 1 or 2
+    local leftInset, rightInset = tag and 19 or inset, tag and 6 or inset
     box:SetJustifyH(align)
-    box:SetTextInsets(inset, inset, 0, 0)
+    box:SetTextInsets(leftInset, rightInset, 0, 0)
     box:SetMaxLetters(9)
     UI.panel(box, T.control)
 
@@ -792,8 +1044,8 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
         UI.TextSize(box, 9)
         UI.TextSize(display, 9)
     end
-    display:SetPoint("LEFT", inset, 0)
-    display:SetPoint("RIGHT", -inset, 0)
+    display:SetPoint("LEFT", leftInset, 0)
+    display:SetPoint("RIGHT", -rightInset, 0)
     display:SetJustifyH(align)
     display:SetWordWrap(false)
 
@@ -805,12 +1057,13 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
         return opts.format and opts.format(v) or tostring(v)
     end
 
-    local function save(v)
+    local function normalize(v)
         if stepVal then
             v = minVal + math.floor((v - minVal) / stepVal + 0.5) * stepVal
         end
-        set(math.max(minVal, math.min(maxVal, tonumber(("%.6f"):format(v)))))
+        return math.max(minVal, math.min(maxVal, tonumber(("%.6f"):format(v))))
     end
+    local handle
 
     function box.SetDisabled(_, off)
         box.disabled = off and true or nil
@@ -819,6 +1072,10 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
             box:EnableMouseWheel(not off)
         end
         box:SetAlpha(off and 0.45 or 1)
+        if handle then
+            handle:EnableMouse(not off)
+            handle:EnableMouseWheel(not off and opts.mouseWheel == true)
+        end
         if off and box:HasFocus() then
             box.cancel = true
             box:ClearFocus()
@@ -867,7 +1124,7 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
             if opts.isPercent and not (raw:find("%.") and v <= 1) then
                 v = v / 100
             end
-            save(v)
+            set(normalize(v))
         end
         self:SetText("")
         box.Refresh()
@@ -889,16 +1146,80 @@ function UI.numberBox(parent, width, get, set, centered, compact, opts)
             end
             local v = get()
             if v ~= nil then
-                save(v + delta * (stepVal or 1))
+                local multiplier = tag and IsShiftKeyDown() and 10 or 1
+                set(normalize(v + delta * (stepVal or 1) * multiplier))
                 self:Refresh()
             end
+        end)
+    end
+    if tag then
+        handle = CreateFrame("Button", nil, box)
+        handle:SetSize(18, 22)
+        handle:SetPoint("LEFT")
+        handle:RegisterForDrag("LeftButton")
+        local text = UI.text(handle, tag, "GameFontHighlightSmall", T.muted)
+        text:SetPoint("CENTER")
+        UI.tip(handle, tag, "Drag left or right to adjust. Hold Shift to scrub faster.")
+        if opts.mouseWheel then
+            handle:EnableMouseWheel(true)
+            handle:SetScript("OnMouseWheel", function(_, delta)
+                box:GetScript("OnMouseWheel")(box, delta)
+            end)
+        end
+
+        local function stopDrag()
+            handle:SetScript("OnUpdate", nil)
+        end
+        local function startDrag()
+            if handle:GetScript("OnUpdate") or box.disabled or UI.WritesBlocked() then return end
+            local startX = GetCursorPosition()
+            local scale = handle:GetEffectiveScale()
+            if issecretvalue and (issecretvalue(startX) or issecretvalue(scale)) then return end
+            if scale <= 0 then return end
+            if box:HasFocus() then box:ClearFocus() end
+            local startValue = get()
+            if startValue == nil then return end
+            handle:SetScript("OnUpdate", function()
+                if box.disabled or UI.WritesBlocked() then
+                    stopDrag()
+                    return
+                end
+                local x = GetCursorPosition()
+                if issecretvalue and issecretvalue(x) then return end
+                local multiplier = IsShiftKeyDown() and 5 or 1
+                local steps = math.floor((x - startX) / scale + 0.5)
+                local value = steps == 0 and startValue or normalize(startValue + steps * (stepVal or 1) * multiplier)
+                if value ~= get() then
+                    set(value)
+                    box.Refresh()
+                end
+            end)
+        end
+        local function finishDrag()
+            local update = handle:GetScript("OnUpdate")
+            if update then
+                update()
+                stopDrag()
+            end
+        end
+        handle:SetScript("OnMouseDown", function(_, button)
+            if button == "LeftButton" then startDrag() end
+        end)
+        handle:SetScript("OnMouseUp", function(_, button)
+            if button == "LeftButton" then finishDrag() end
+        end)
+        handle:SetScript("OnDragStart", startDrag)
+        handle:SetScript("OnDragStop", finishDrag)
+        handle:SetScript("OnHide", function()
+            stopDrag()
+            if GameTooltip:IsOwned(handle) then GameTooltip:Hide() end
         end)
     end
     return box
 end
 
 -- Paired X / Y number inputs in a 40/60 row with Tab switching between fields.
--- opts: { step = 1, disabled = fn, tip = string, height = UI.ROW, compact = true, centered = true, mouseWheel = false }
+-- Optional tagA/tagB prefixes are draggable. Untagged fields keep their original alignment.
 function UI.pairRow(parent, label, min, max, getX, setX, getY, setY, opts)
     opts = opts or {}
     local row = CreateFrame("Frame", nil, parent)
@@ -912,9 +1233,11 @@ function UI.pairRow(parent, label, min, max, getX, setX, getY, setY, opts)
 
     local centered = opts.centered ~= false
     local compact = opts.compact ~= false
-    local boxOpts = { min = min, max = max, step = opts.step, mouseWheel = opts.mouseWheel }
+    local boxOpts = { min = min, max = max, step = opts.step, mouseWheel = opts.mouseWheel, tag = opts.tagA }
     local xBox = UI.numberBox(controls, 44, getX, setX, centered, compact, boxOpts)
-    local yBox = UI.numberBox(controls, 44, getY, setY, centered, compact, boxOpts)
+    local yBox = UI.numberBox(controls, 44, getY, setY, centered, compact, {
+        min = min, max = max, step = opts.step, mouseWheel = opts.mouseWheel, tag = opts.tagB,
+    })
     xBox:SetPoint("LEFT")
     yBox:SetPoint("RIGHT")
     xBox:SetScript("OnTabPressed", function() yBox:SetFocus() end)

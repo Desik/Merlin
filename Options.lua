@@ -133,8 +133,8 @@ end
 
 local function CreatePairRow(parent, y, label, min, max, getX, setX, getY, setY, disabled)
 	local row = UI.pairRow(parent, label, min, max, getX, RequestingSetter(setX), getY, RequestingSetter(setY), {
-		disabled = disabled, step = 1, compact = false,
-		mouseWheel = true, tip = "Hover a value and scroll to adjust it, or click to type.",
+		disabled = disabled, step = 1, compact = false, tagA = "X", tagB = "Y", mouseWheel = true,
+		tip = "Click a value to type, scroll to adjust, or drag its X/Y label.",
 	})
 	return PlaceRow(row, y, 24)
 end
@@ -162,6 +162,11 @@ local function CreateChoiceRow(parent, y, label, options, get, set, opts)
 		row.labelWidth = COL_W - opts.ctrlW - 4
 	end
 	return PlaceRow(UI.compact(row), y, 24)
+end
+
+local function CreateSegmentedRow(parent, y, label, options, get, set, opts)
+	local row = UI.segmented(parent, label, options, get, RequestingSetter(set), opts)
+	return PlaceRow(row, y, row:GetHeight() + 2)
 end
 
 local function FormatPercent(value)
@@ -265,30 +270,9 @@ local DURATION_ROUND_OPTS = {
 		tip = "Standard ceiling at 60m / 60s.\n2h (1h01m-2h) -> 60m..1m -> 60..1",
 	},
 }
-local DURATION_ANCHOR_OPTS = {
-	{ label = "Below", store = "BELOW" },
-	{ label = "In bottom", store = "BOTTOM" },
-	{ label = "Center", store = "CENTER" },
-	{ label = "In top", store = "TOP" },
-	{ label = "Above", store = "ABOVE" },
-}
-local COUNT_ANCHOR_OPTS = {
-	{ label = "Top right", store = "TOPRIGHT" },
-	{ label = "Bottom right", store = "BOTTOMRIGHT" },
-	{ label = "Top left", store = "TOPLEFT" },
-	{ label = "Bottom left", store = "BOTTOMLEFT" },
-	{ label = "Center", store = "CENTER" },
-}
 local DISPEL_ICON_STYLE_OPTS = {
-	{ label = "Diamond", store = "DIAMOND", tip = "Small diamond tinted with your dispel colors." },
 	{ label = "Blizzard", store = "BLIZZARD", tip = "Blizzard's dispel type icons." },
-}
-
-local CORNER_OPTS = {
-	{ label = "Top left", store = "TOPLEFT" },
-	{ label = "Top right", store = "TOPRIGHT" },
-	{ label = "Bottom left", store = "BOTTOMLEFT" },
-	{ label = "Bottom right", store = "BOTTOMRIGHT" },
+	{ label = "Diamond", store = "DIAMOND", tip = "Small diamond tinted with your dispel colors." },
 }
 
 local OUTLINE_OPTS = {
@@ -303,13 +287,13 @@ local TOOLTIP_ANCHOR_OPTS = {
 	{ label = "Cursor", store = "ANCHOR_CURSOR" },
 }
 local ANCHOR_OPTS_BUFF = {
-	{ label = "Screen", store = "SCREEN" },
-	{ label = "Minimap", store = "MINIMAP" },
+	{ label = "Screen", store = "SCREEN", weight = 45 },
+	{ label = "Minimap", store = "MINIMAP", weight = 55 },
 }
 local ANCHOR_OPTS_OTHER = {
-	{ label = "Screen", store = "SCREEN" },
-	{ label = "Minimap", store = "MINIMAP" },
-	{ label = "Buffs", store = "BUFFS" },
+	{ label = "Screen", store = "SCREEN", weight = 30 },
+	{ label = "Minimap", store = "MINIMAP", weight = 50 },
+	{ label = "Buffs", store = "BUFFS", weight = 20 },
 }
 local ENCHANT_SLOT_OPTS = {
 	{ label = "Main Hand", store = "mh" },
@@ -317,6 +301,54 @@ local ENCHANT_SLOT_OPTS = {
 	{ label = "Ranged", store = "ranged" },
 }
 local selectedEnchantSlot = "mh"
+
+-- The picker uses visual places and cells; profile data retains its existing enums.
+local DURATION_POINTS = {
+	inside = { top = "TOP", center = "CENTER", bottom = "BOTTOM" },
+	outside = { top = "ABOVE", bottom = "BELOW" },
+}
+local CORNER_POINTS = { topleft = "TOPLEFT", topright = "TOPRIGHT", bottomleft = "BOTTOMLEFT", bottomright = "BOTTOMRIGHT" }
+local STACK_POINTS = { inside = {
+	topleft = CORNER_POINTS.topleft, topright = CORNER_POINTS.topright,
+	bottomleft = CORNER_POINTS.bottomleft, bottomright = CORNER_POINTS.bottomright, center = "CENTER",
+} }
+local DISPEL_POINTS = { edge = CORNER_POINTS }
+
+local function CreateAnchorRow(parent, y, label, cfgKey, key, points, fixedPlace, disabled)
+	local function GetAnchor()
+		local stored = Merlin.db[cfgKey][key]
+		for place, positions in pairs(points) do
+			for pos, value in pairs(positions) do
+				if value == stored then
+					return place, pos
+				end
+			end
+		end
+	end
+	local function GetPlace()
+		local place = GetAnchor()
+		return fixedPlace or place
+	end
+	local function GetPosition()
+		local _, pos = GetAnchor()
+		return pos
+	end
+	local set = RequestingSetter(function(value) Merlin.db[cfgKey][key] = value end)
+	local setPlace = not fixedPlace and function(place)
+		if place ~= GetPlace() then
+			local positions = points[place]
+			set(positions[GetPosition()] or positions.top)
+		end
+	end or nil
+	local row = UI.anchorPicker(parent, label, GetPlace, setPlace, GetPosition, function(pos)
+		set(points[GetPlace()][pos])
+	end, {
+		disabled = disabled,
+		hasPlace = function(place) return points[place] ~= nil end,
+		hasPosition = function(place, pos) return points[place] and points[place][pos] ~= nil end,
+	})
+	return PlaceRow(row, y, 24)
+end
 
 local function ApplyAnchorPreset(cfgKey, newAnchor)
 	local cfg = Merlin.db[cfgKey]
@@ -719,28 +751,28 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		function(v) Merlin.db[cfgKey].spacingY = v end,
 		{ disabledFn = spacingOff }
 	)
-	ly = CreateChoiceRow(leftCol, ly, "Axis", ORIENTATION_OPTS,
+	ly = CreateSegmentedRow(leftCol, ly, "Axis", ORIENTATION_OPTS,
 		function() return Merlin.db[cfgKey].orientation end,
 		function(v) Merlin.db[cfgKey].orientation = v end,
-		{ disabledFn = groupedOff }
+		{ disabled = groupedOff }
 	)
 	local allowCenterGrowth = (cfgKey == "externals" or cfgKey == "enchants")
-	ly = CreateChoiceRow(leftCol, ly, "Grow X", allowCenterGrowth and GROWTH_X_CENTER_OPTS or GROWTH_X_OPTS,
+	ly = CreateSegmentedRow(leftCol, ly, "Grow X", allowCenterGrowth and GROWTH_X_CENTER_OPTS or GROWTH_X_OPTS,
 		function() return Merlin.db[cfgKey].growthX end,
 		function(v) Merlin.db[cfgKey].growthX = v end,
-		{ disabledFn = groupedOff }
+		{ disabled = groupedOff }
 	)
-	ly = CreateChoiceRow(leftCol, ly, "Grow Y", allowCenterGrowth and GROWTH_Y_CENTER_OPTS or GROWTH_Y_OPTS,
+	ly = CreateSegmentedRow(leftCol, ly, "Grow Y", allowCenterGrowth and GROWTH_Y_CENTER_OPTS or GROWTH_Y_OPTS,
 		function() return Merlin.db[cfgKey].growthY end,
 		function(v) Merlin.db[cfgKey].growthY = v end,
-		{ disabledFn = groupedOff }
+		{ disabled = groupedOff }
 	)
 	if cfgKey ~= "enchants" then
 		ly = CreateChoiceRow(leftCol, ly, "Sort by", SORT_METHOD_OPTS,
 			function() return Merlin.db[cfgKey].sortMethod end,
 			function(v) Merlin.db[cfgKey].sortMethod = v end
 		)
-		ly = CreateChoiceRow(leftCol, ly, "Sort dir", SORT_DIR_OPTS,
+		ly = CreateSegmentedRow(leftCol, ly, "Sort dir", SORT_DIR_OPTS,
 			function() return Merlin.db[cfgKey].sortDirection end,
 			function(v) Merlin.db[cfgKey].sortDirection = v end
 		)
@@ -748,10 +780,10 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 
 	ly = ly - 6
 	ly = CreateSection(leftCol, ly, "Position")
-	ly = CreateChoiceRow(leftCol, ly, "Anchor", isBuff and ANCHOR_OPTS_BUFF or ANCHOR_OPTS_OTHER,
+	ly = CreateSegmentedRow(leftCol, ly, "Anchor to", isBuff and ANCHOR_OPTS_BUFF or ANCHOR_OPTS_OTHER,
 		function() return Merlin.db[cfgKey].anchorTo end,
 		function(v) ApplyAnchorPreset(cfgKey, v) end,
-		{ disabledFn = detachedOff }
+		{ disabled = detachedOff }
 	)
 	if cfgKey == "enchants" then
 		ly = CreateChoiceRow(leftCol, ly, "Slot", ENCHANT_SLOT_OPTS,
@@ -762,7 +794,7 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			end,
 			{ noRefresh = true, disabledFn = soloOff }
 		)
-		ly = CreatePairRow(leftCol, ly, "X / Y", -5000, 5000,
+		ly = CreatePairRow(leftCol, ly, "Offset", -5000, 5000,
 			function()
 				local c = Merlin.db.enchants
 				return c.grouped and c.x or c.slots[selectedEnchantSlot].x
@@ -797,7 +829,7 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			centerBtn:SetDisabled(groupedOff())
 		end)
 	else
-		ly = CreatePairRow(leftCol, ly, "X / Y", -5000, 5000,
+		ly = CreatePairRow(leftCol, ly, "Offset", -5000, 5000,
 			function() return Merlin.db[cfgKey].x end,
 			function(v) Merlin.db[cfgKey].x = v end,
 			function() return Merlin.db[cfgKey].y end,
@@ -826,6 +858,7 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			"fontName", "fontOutline",
 			"showDuration", "colorDurationByTime", "showDecimals",
 			"durationFormat", "durationFontSize", "durationAnchor",
+			"durationFontSize", "durationAnchor",
 			"durationOffsetX", "durationOffsetY",
 		})
 	end)
@@ -834,10 +867,10 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		function(v) Merlin.db[cfgKey].fontName = v end,
 		{ ctrlW = COL_W - 56, disabledFn = styleOff }
 	)
-	ry = CreateChoiceRow(rightCol, ry, "Outline", OUTLINE_OPTS,
+	ry = CreateSegmentedRow(rightCol, ry, "Outline", OUTLINE_OPTS,
 		function() return Merlin.db[cfgKey].fontOutline end,
 		function(v) Merlin.db[cfgKey].fontOutline = v end,
-		{ disabledFn = styleOff }
+		{ disabled = styleOff }
 	)
 	ry = CreateSliderRow(rightCol, ry, "Duration", 8, 24, 1,
 		function() return Merlin.db[cfgKey].durationFontSize end,
@@ -865,12 +898,8 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		function(v) Merlin.db[cfgKey].durationFormat = v end,
 		{ disabledFn = styleOff }
 	)
-	ry = CreateChoiceRow(rightCol, ry, "Position", DURATION_ANCHOR_OPTS,
-		function() return Merlin.db[cfgKey].durationAnchor end,
-		function(v) Merlin.db[cfgKey].durationAnchor = v end,
-		{ disabledFn = styleOff }
-	)
-	ry = CreatePairRow(rightCol, ry, "Offset X/Y", -32, 32,
+	ry = CreateAnchorRow(rightCol, ry, "Timer pos", cfgKey, "durationAnchor", DURATION_POINTS, nil, styleOff)
+ry = CreatePairRow(rightCol, ry, "Offset", -32, 32,
 		function() return Merlin.db[cfgKey].durationOffsetX end,
 		function(v) Merlin.db[cfgKey].durationOffsetX = v end,
 		function() return Merlin.db[cfgKey].durationOffsetY end,
@@ -904,12 +933,8 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			},
 		}
 	)
-	ry = CreateChoiceRow(rightCol, ry, "Stack pos", COUNT_ANCHOR_OPTS,
-		function() return Merlin.db[cfgKey].countAnchor end,
-		function(v) Merlin.db[cfgKey].countAnchor = v end,
-		{ disabledFn = styleOff }
-	)
-	ry = CreatePairRow(rightCol, ry, "Offset X/Y", -32, 32,
+	ry = CreateAnchorRow(rightCol, ry, "Stack pos", cfgKey, "countAnchor", STACK_POINTS, "inside", styleOff)
+	ry = CreatePairRow(rightCol, ry, "Offset", -32, 32,
 		function() return Merlin.db[cfgKey].countOffsetX end,
 		function(v) Merlin.db[cfgKey].countOffsetX = v end,
 		function() return Merlin.db[cfgKey].countOffsetY end,
@@ -942,17 +967,13 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 				},
 			}
 		)
-		ry = CreateChoiceRow(rightCol, ry, "Icon style", DISPEL_ICON_STYLE_OPTS,
+		ry = CreateSegmentedRow(rightCol, ry, "Icon style", DISPEL_ICON_STYLE_OPTS,
 			function() return Merlin.db.debuffs.dispelIconStyle end,
 			function(v) Merlin.db.debuffs.dispelIconStyle = v end,
-			{ disabledFn = badgeOff }
+			{ disabled = badgeOff }
 		)
-		ry = CreateChoiceRow(rightCol, ry, "Icon corner", CORNER_OPTS,
-			function() return Merlin.db.debuffs.dispelIconAnchor end,
-			function(v) Merlin.db.debuffs.dispelIconAnchor = v end,
-			{ disabledFn = badgeOff }
-		)
-		CreatePairRow(rightCol, ry, "Offset X/Y", -32, 32,
+		ry = CreateAnchorRow(rightCol, ry, "Icon corner", cfgKey, "dispelIconAnchor", DISPEL_POINTS, "edge", badgeOff)
+		CreatePairRow(rightCol, ry, "Offset", -32, 32,
 			function() return Merlin.db.debuffs.dispelIconOffsetX end,
 			function(v) Merlin.db.debuffs.dispelIconOffsetX = v end,
 			function() return Merlin.db.debuffs.dispelIconOffsetY end,
@@ -978,10 +999,10 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			end,
 			enchOff, enchOff
 		)
-		CreateChoiceRow(rightCol, ry, "In Buffs", ENCHANT_PLACE_OPTS,
+		CreateSegmentedRow(rightCol, ry, "In Buffs", ENCHANT_PLACE_OPTS,
 			function() return Merlin.db.enchants.enchantPlacement end,
 			function(v) Merlin.db.enchants.enchantPlacement = v end,
-			{ disabledFn = attachedOff }
+			{ disabled = attachedOff }
 		)
 	end
 
