@@ -93,110 +93,6 @@ local DISPEL_COLOR_KEY = {
 	Bleed = "dispelBleed",
 }
 
-local function RoundValue(val, mode)
-	if mode == "NEAREST" then
-		return math.floor(val + 0.5)
-	end
-	return math.ceil(val)
-end
-
-local function FormatDemoDuration(rem, formatKey, showDecimals, roundingMode)
-	if not rem or rem <= 0 then
-		return ""
-	end
-	local isNearest = (roundingMode == "NEAREST")
-	local isCeil90 = (roundingMode == "CEIL90")
-	local secSuffix = (formatKey == "COMPACT") and "s" or ""
-
-	if formatKey == "BLIZZARD" then
-		if rem >= SECONDS_PER_DAY then
-			return ("%d d"):format(math.ceil(rem / SECONDS_PER_DAY))
-		elseif rem >= SECONDS_PER_HOUR then
-			return ("%d h"):format(math.ceil(rem / SECONDS_PER_HOUR))
-		elseif rem >= SECONDS_PER_MIN then
-			return ("%d m"):format(math.ceil(rem / SECONDS_PER_MIN))
-		end
-		return ("%d s"):format(math.max(1, math.ceil(rem)))
-	end
-
-	if showDecimals and rem < 10 then
-		local tenths = math.max(0.1, math.ceil(rem * 10) / 10)
-		return ("%.1f%s"):format(tenths, secSuffix)
-	end
-
-	local mSecAt = isNearest and 59.5 or SECONDS_PER_MIN
-	local min5At = isNearest and (5 * SECONDS_PER_MIN - 0.5) or (5 * SECONDS_PER_MIN)
-	local hourAt = isNearest and (SECONDS_PER_HOUR - 30) or SECONDS_PER_HOUR
-	local dayAt = isNearest and (SECONDS_PER_DAY - 1800) or SECONDS_PER_DAY
-
-	if formatKey == "COMPACT" then
-		local minAt = isCeil90 and 90 or mSecAt
-		local cHourAt = isCeil90 and (90 * SECONDS_PER_MIN) or hourAt
-		local cDayAt = isCeil90 and (36 * SECONDS_PER_HOUR) or dayAt
-		if rem >= cDayAt then
-			return ("%dd"):format(RoundValue(rem / SECONDS_PER_DAY, roundingMode))
-		elseif rem >= cHourAt then
-			return ("%dh"):format(RoundValue(rem / SECONDS_PER_HOUR, roundingMode))
-		elseif rem >= minAt then
-			return ("%dm"):format(RoundValue(rem / SECONDS_PER_MIN, roundingMode))
-		end
-		return ("%d%s"):format(math.max(1, RoundValue(rem, roundingMode)), secSuffix)
-	elseif formatKey == "CLOCK" then
-		local clockHourAt = isNearest and (SECONDS_PER_HOUR - 0.5) or SECONDS_PER_HOUR
-		local clockDayAt = isNearest and (SECONDS_PER_DAY - 30) or SECONDS_PER_DAY
-		if rem >= clockDayAt then
-			return ("%dd"):format(RoundValue(rem / SECONDS_PER_DAY, roundingMode))
-		elseif rem >= clockHourAt then
-			local totalMin = RoundValue(rem / SECONDS_PER_MIN, roundingMode)
-			return ("%d:%02d"):format(math.floor(totalMin / 60), totalMin % 60)
-		elseif rem >= mSecAt then
-			local totalSec = RoundValue(rem, roundingMode)
-			return ("%d:%02d"):format(math.floor(totalSec / 60), totalSec % 60)
-		end
-		return ("%d"):format(math.max(1, RoundValue(rem, roundingMode)))
-	end
-
-	-- SMART, DETAILED, DECIMAL
-	if rem < mSecAt then
-		return ("%d"):format(math.max(1, RoundValue(rem, roundingMode)))
-	elseif rem < min5At then
-		local totalSec = RoundValue(rem, roundingMode)
-		return ("%d:%02d"):format(math.floor(totalSec / 60), totalSec % 60)
-	end
-
-	if formatKey == "DETAILED" then
-		local detDayAt = isNearest and (SECONDS_PER_DAY - 30) or SECONDS_PER_DAY
-		local twoDayAt = isNearest and (2 * SECONDS_PER_DAY - 1800) or (2 * SECONDS_PER_DAY)
-		if rem >= twoDayAt then
-			return ("%dd"):format(RoundValue(rem / SECONDS_PER_DAY, roundingMode))
-		elseif rem >= detDayAt then
-			local totalHours = RoundValue(rem / SECONDS_PER_HOUR, roundingMode)
-			return ("%dd %dh"):format(math.floor(totalHours / 24), totalHours % 24)
-		elseif rem >= hourAt then
-			local totalMin = RoundValue(rem / SECONDS_PER_MIN, roundingMode)
-			return ("%dh %dm"):format(math.floor(totalMin / 60), totalMin % 60)
-		end
-		return ("%dm"):format(RoundValue(rem / SECONDS_PER_MIN, roundingMode))
-	elseif formatKey == "DECIMAL" then
-		if rem >= dayAt then
-			return ("%dd"):format(RoundValue(rem / SECONDS_PER_DAY, roundingMode))
-		elseif rem >= hourAt then
-			local tenths = RoundValue((rem / SECONDS_PER_HOUR) * 10, roundingMode) / 10
-			return ("%.1fh"):format(tenths)
-		end
-		return ("%dm"):format(RoundValue(rem / SECONDS_PER_MIN, roundingMode))
-	end
-
-	local sHourAt = isCeil90 and (90 * SECONDS_PER_MIN) or hourAt
-	local sDayAt = isCeil90 and (36 * SECONDS_PER_HOUR) or dayAt
-	if rem >= sDayAt then
-		return ("%dd"):format(RoundValue(rem / SECONDS_PER_DAY, roundingMode))
-	elseif rem >= sHourAt then
-		return ("%dh"):format(RoundValue(rem / SECONDS_PER_HOUR, roundingMode))
-	end
-	return ("%dm"):format(RoundValue(rem / SECONDS_PER_MIN, roundingMode))
-end
-
 local function GetSortedItems(source, cfg, maxCount)
 	local list = {}
 	local cap = maxCount or cfg.maxIcons or #source
@@ -346,7 +242,7 @@ local function UpdateButtonTimer(btn, now)
 		return
 	end
 	local db = Merlin.db
-	local txt = FormatDemoDuration(rem, style.durationFormat, style.showDecimals, db.durationRounding)
+	local txt = Merlin.FormatDuration(rem, style)
 	btn.duration:SetText(txt)
 	if style.colorDurationByTime then
 		local warnAt = math.max(db.urgentThreshold + 1, db.warnThreshold)

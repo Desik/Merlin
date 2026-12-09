@@ -52,7 +52,6 @@ Merlin.defaults = {
 	iconZoom = 0.02,
 	warnThreshold = 30,
 	urgentThreshold = 5,
-	durationRounding = "NEAREST",
 	colors = {
 		buffBorder = { 0.12, 0.12, 0.12 },
 		enchantBorder = { 0.65, 0.35, 0.95 },
@@ -84,8 +83,10 @@ Merlin.defaults = {
 		fontName = "Default",
 		fontOutline = "OUTLINE",
 		showDuration = true,
-		durationFormat = "SMART",
-		showDecimals = false,
+		durationDecimals = 1,
+		durationDecimalBelow = 5,
+		durationMMSSBelow = 120,
+		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 14,
 		durationAnchor = "BELOW",
@@ -123,8 +124,10 @@ Merlin.defaults = {
 		fontName = "Default",
 		fontOutline = "OUTLINE",
 		showDuration = true,
-		durationFormat = "SMART",
-		showDecimals = true,
+		durationDecimals = 1,
+		durationDecimalBelow = 5,
+		durationMMSSBelow = 120,
+		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 14,
 		durationAnchor = "BELOW",
@@ -156,8 +159,10 @@ Merlin.defaults = {
 		fontName = "Default",
 		fontOutline = "OUTLINE",
 		showDuration = true,
-		durationFormat = "SMART",
-		showDecimals = true,
+		durationDecimals = 1,
+		durationDecimalBelow = 5,
+		durationMMSSBelow = 120,
+		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 16,
 		durationAnchor = "CENTER",
@@ -195,8 +200,10 @@ Merlin.defaults = {
 		fontName = "Default",
 		fontOutline = "OUTLINE",
 		showDuration = true,
-		durationFormat = "SMART",
-		showDecimals = false,
+		durationDecimals = 1,
+		durationDecimalBelow = 5,
+		durationMMSSBelow = 120,
+		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 14,
 		durationAnchor = "BELOW",
@@ -227,7 +234,7 @@ local VALID_SORT_METHOD = { DEFAULT = true, EXPIRATION = true, NAME = true, INDE
 local VALID_SORT_DIR = { NORMAL = true, REVERSE = true }
 local VALID_ENCHANT_PLACE = { BEFORE = true, AFTER = true }
 local VALID_OUTLINE = { [""] = true, OUTLINE = true, THICKOUTLINE = true }
-local VALID_DURATION_FMT = {
+local VALID_LEGACY_DURATION_FMT = {
 	SMART = true,
 	COMPACT = true,
 	DETAILED = true,
@@ -235,7 +242,10 @@ local VALID_DURATION_FMT = {
 	DECIMAL = true,
 	BLIZZARD = true,
 }
-local VALID_DURATION_ROUND = { NEAREST = true, CEIL90 = true, UP = true }
+local VALID_LEGACY_DURATION_ROUND = { NEAREST = true, CEIL90 = true, UP = true }
+local VALID_TIME_DECIMAL_BELOW = { [0] = true, [3] = true, [5] = true, [10] = true }
+local VALID_TIME_MMSS_BELOW = { [60] = true, [120] = true, [300] = true, [600] = true }
+local VALID_TIME_ROUNDING = { auto = true, up = true, down = true, nearest = true }
 local VALID_DURATION_ANCHOR = { BELOW = true, BOTTOM = true, CENTER = true, TOP = true, ABOVE = true }
 local VALID_COUNT_ANCHOR = { TOPRIGHT = true, BOTTOMRIGHT = true, TOPLEFT = true, BOTTOMLEFT = true, CENTER = true }
 local VALID_DISPEL_ICON_STYLE = { DIAMOND = true, BLIZZARD = true }
@@ -251,7 +261,7 @@ local VALID_TOOLTIP_ANCHOR = {
 local VALID_SCOPE = { DEFAULT = true, ROLE = true, CLASS = true }
 
 local GROUP_BOOL_KEYS = {
-	"enabled", "showDuration", "showDecimals", "colorDurationByTime",
+	"enabled", "showDuration", "colorDurationByTime",
 	"showCount", "showCooldownSwipe", "reverseCooldownSwipe",
 }
 local GLOBAL_BOOL_KEYS = { "locked", "navCollapsed", "useMasque", "hideTooltipInCombat", "allowCancel" }
@@ -311,6 +321,7 @@ end
 
 -- Pre-1.x profiles stored one global font; groups without their own inherit it once.
 local legacyFontName, legacyFontOutline
+local legacyDurationRounding = "NEAREST"
 
 local function SanitizeGroup(saved, def, isBuff)
 	if type(saved) ~= "table" then
@@ -346,7 +357,45 @@ local function SanitizeGroup(saved, def, isBuff)
 	saved.growthY = ValidateEnum(saved.growthY, VALID_GROWTH_Y, def.growthY)
 	saved.sortMethod = ValidateEnum(saved.sortMethod, VALID_SORT_METHOD, def.sortMethod)
 	saved.sortDirection = ValidateEnum(saved.sortDirection, VALID_SORT_DIR, def.sortDirection)
-	saved.durationFormat = ValidateEnum(saved.durationFormat, VALID_DURATION_FMT, def.durationFormat)
+	local hasTimeFormat = saved.durationDecimals ~= nil or saved.durationDecimalBelow ~= nil
+		or saved.durationMMSSBelow ~= nil or saved.durationRounding ~= nil
+	if not hasTimeFormat and (saved.durationFormat ~= nil or saved.showDecimals ~= nil) then
+		local legacyFormat = VALID_LEGACY_DURATION_FMT[saved.durationFormat] and saved.durationFormat or nil
+		local decimals
+		if legacyFormat == "BLIZZARD" then
+			decimals = 0
+		elseif type(saved.showDecimals) == "boolean" then
+			decimals = saved.showDecimals and 1 or 0
+		else
+			decimals = def.durationDecimals or 1
+		end
+		local mmssBelow = def.durationMMSSBelow or 120
+		if legacyFormat == "COMPACT" or legacyFormat == "BLIZZARD" then
+			mmssBelow = 60
+		elseif legacyFormat == "CLOCK" then
+			mmssBelow = 600
+		elseif legacyFormat == "SMART" or legacyFormat == "DETAILED" or legacyFormat == "DECIMAL" then
+			mmssBelow = 300
+		end
+		local rounding = def.durationRounding or "auto"
+		if legacyFormat == "BLIZZARD" or legacyDurationRounding == "UP" or legacyDurationRounding == "CEIL90" then
+			rounding = "up"
+		elseif legacyDurationRounding == "NEAREST" then
+			rounding = "nearest"
+		end
+		saved.durationDecimals = decimals
+		saved.durationDecimalBelow = decimals > 0 and 10 or 5
+		saved.durationMMSSBelow = mmssBelow
+		saved.durationRounding = rounding
+	end
+	saved.durationFormat = nil
+	saved.showDecimals = nil
+	saved.durationDecimals = math.floor(ClampNumber(saved.durationDecimals, def.durationDecimals, 0, 2) + 0.5)
+	saved.durationDecimalBelow = VALID_TIME_DECIMAL_BELOW[saved.durationDecimalBelow]
+		and saved.durationDecimalBelow or def.durationDecimalBelow
+	saved.durationMMSSBelow = VALID_TIME_MMSS_BELOW[saved.durationMMSSBelow]
+		and saved.durationMMSSBelow or def.durationMMSSBelow
+	saved.durationRounding = ValidateEnum(saved.durationRounding, VALID_TIME_ROUNDING, def.durationRounding)
 	saved.durationFontSize = math.floor(ClampNumber(saved.durationFontSize, def.durationFontSize, 8, 24) + 0.5)
 	saved.durationAnchor = ValidateEnum(saved.durationAnchor, VALID_DURATION_ANCHOR, def.durationAnchor)
 	saved.durationOffsetX = math.floor(ClampNumber(saved.durationOffsetX, def.durationOffsetX, -32, 32) + 0.5)
@@ -671,7 +720,7 @@ local EXPORT_PREFIX = "!MERLIN1!"
 local EXPORT_GLOBAL_KEYS = {
 	"windowOpacity", "useMasque", "hideTooltipInCombat", "tooltipAnchor",
 	"allowCancel", "oocAlpha", "borderTexture", "borderSize", "borderInset", "borderAlpha", "iconZoom",
-	"warnThreshold", "urgentThreshold", "durationRounding", "colors", "fontName", "fontOutline",
+	"warnThreshold", "urgentThreshold", "colors", "fontName", "fontOutline",
 }
 local GROUP_ORDER = { "buffs", "debuffs", "externals", "enchants" }
 
@@ -797,10 +846,13 @@ function Merlin.ImportProfile(str, target)
 		InitializeDatabase()
 	elseif target == "ROLE" or target == "CLASS" then
 		local prevFontName, prevFontOutline = legacyFontName, legacyFontOutline
+		local prevLegacyDurationRounding = legacyDurationRounding
 		if type(payload.global) == "table" then
 			legacyFontName = (type(payload.global.fontName) == "string" and payload.global.fontName ~= "")
 				and payload.global.fontName or nil
 			legacyFontOutline = ValidateEnum(payload.global.fontOutline, VALID_OUTLINE, nil)
+			legacyDurationRounding = ValidateEnum(payload.global.durationRounding,
+				VALID_LEGACY_DURATION_ROUND, prevLegacyDurationRounding)
 		else
 			legacyFontName, legacyFontOutline = nil, nil
 		end
@@ -825,6 +877,7 @@ function Merlin.ImportProfile(str, target)
 			end
 		end
 		legacyFontName, legacyFontOutline = prevFontName, prevFontOutline
+		legacyDurationRounding = prevLegacyDurationRounding
 		MerlinDB.overrides[bucketKind][bucketKey] = bucket
 		Merlin.ResolveGroupScopes()
 	else
@@ -929,7 +982,7 @@ InitializeDatabase = function()
 	db.iconZoom = ClampNumber(db.iconZoom, def.iconZoom, 0.0, 0.15)
 	db.warnThreshold = math.floor(ClampNumber(db.warnThreshold, def.warnThreshold, 5, 60) + 0.5)
 	db.urgentThreshold = math.floor(ClampNumber(db.urgentThreshold, def.urgentThreshold, 1, 15) + 0.5)
-	db.durationRounding = ValidateEnum(db.durationRounding, VALID_DURATION_ROUND, def.durationRounding)
+	legacyDurationRounding = ValidateEnum(db.durationRounding, VALID_LEGACY_DURATION_ROUND, "NEAREST")
 	db.tooltipAnchor = ValidateEnum(db.tooltipAnchor, VALID_TOOLTIP_ANCHOR, def.tooltipAnchor)
 
 	if type(db.colors) ~= "table" then
@@ -964,6 +1017,7 @@ InitializeDatabase = function()
 	db.enchants = SanitizeGroup(db.enchants, def.enchants, false)
 
 	SanitizeOverridesAndScopes(db)
+	db.durationRounding = nil
 
 	-- Proxy Merlin.db so group keys transparently route to the active scope (Class -> Role -> Default)
 	Merlin.db = setmetatable({}, {

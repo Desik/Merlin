@@ -169,6 +169,23 @@ local function CreateSegmentedRow(parent, y, label, options, get, set, opts)
 	return PlaceRow(row, y, row:GetHeight() + 2)
 end
 
+local function CreateTimeFormatRow(parent, y, cfgKey, disabled)
+	local row = UI.timeFormatPicker(parent, "Format",
+		function() return Merlin.GetDurationFormat(Merlin.db[cfgKey]) end,
+		function(patch)
+			if not UI.WritesBlocked() then
+				Merlin.ApplyDurationFormatPatch(Merlin.db[cfgKey], patch)
+				Merlin.RequestRefresh()
+			end
+		end, {
+			disabled = disabled,
+			presets = Merlin.TimePresets,
+			presetOf = Merlin.GetDurationFormatPreset,
+			formatTime = Merlin.FormatDuration,
+		})
+	return PlaceRow(row, y, 24)
+end
+
 local function FormatPercent(value)
 	return ("%d%%"):format(value)
 end
@@ -220,55 +237,6 @@ local SORT_DIR_OPTS = {
 local ENCHANT_PLACE_OPTS = {
 	{ label = "Before", store = "BEFORE" },
 	{ label = "After", store = "AFTER" },
-}
-local DURATION_FMT_OPTS = {
-	{
-		label = "Smart",
-		store = "SMART",
-		tip = "2h  |  12m  |  4:15  |  28\nm:ss under 5m, bare seconds under 1m.",
-	},
-	{
-		label = "Compact",
-		store = "COMPACT",
-		tip = "2h  |  12m  |  28s\nSingle unit with s suffix, no m:ss.",
-	},
-	{
-		label = "Detailed",
-		store = "DETAILED",
-		tip = "1h 59m  |  12m  |  4:15  |  28\nHours and minutes over 1h (Raven / Bufflehead style).",
-	},
-	{
-		label = "Clock",
-		store = "CLOCK",
-		tip = "1:59  |  12:30  |  4:15  |  28\nH:MM over 1h, M:SS under 1h.",
-	},
-	{
-		label = "Decimal",
-		store = "DECIMAL",
-		tip = "2.0h  |  1.5h  |  12m  |  4:15  |  28\nTenths of an hour over 1h.",
-	},
-	{
-		label = "Blizzard",
-		store = "BLIZZARD",
-		tip = "2 h  |  12 m  |  28 s\nStock Blizzard client timer formatting.",
-	},
-}
-local DURATION_ROUND_OPTS = {
-	{
-		label = "Nearest",
-		store = "NEAREST",
-		tip = "OmniCC / NDui style.\n2h (1h30m-2h) -> 1h (59m30s-1h29m) -> 59m..1m -> 59..1",
-	},
-	{
-		label = "Ceiling (90m)",
-		store = "CEIL90",
-		tip = "Ellesmere / BuffFrame style.\n2h (1h30m-2h) -> 90m..2m -> 89..1 (no 1h band)",
-	},
-	{
-		label = "Round up",
-		store = "UP",
-		tip = "Standard ceiling at 60m / 60s.\n2h (1h01m-2h) -> 60m..1m -> 60..1",
-	},
 }
 local DISPEL_ICON_STYLE_OPTS = {
 	{ label = "Blizzard", store = "BLIZZARD", tip = "Blizzard's dispel type icons." },
@@ -387,57 +355,44 @@ end
 
 -- Live preview strip inside each group page
 
-local function Sample(icon, texts, tier, borderKey, stacks, dur, rem, isEnchant, dec)
+local function Sample(icon, tier, borderKey, stacks, dur, rem, isEnchant)
 	return {
 		icon = "Interface\\Icons\\" .. icon,
-		texts = texts,
 		tier = tier,
 		borderKey = borderKey,
 		stacks = stacks,
 		dur = dur,
 		rem = rem,
 		isEnchant = isEnchant,
-		dec = dec,
-	}
-end
-
-local function DurTexts(smart, compact, detailed, clock, decimal, blizz)
-	return {
-		SMART = smart,
-		COMPACT = compact,
-		DETAILED = detailed or smart,
-		CLOCK = clock or smart,
-		DECIMAL = decimal or smart,
-		BLIZZARD = blizz,
 	}
 end
 
 local PREVIEW_ITEMS = {
 	buffs = {
-		Sample("Spell_Holy_WordFortitude", DurTexts("2h", "2h", "1h 59m", "1:59", "2.0h", "2 h"), "normal", "buffBorder", nil, 60, 45),
-		Sample("Spell_Nature_Regeneration", DurTexts("28", "28s", "28", "28", "28", "28 s"), "warn", "buffBorder", nil, 60, 28),
-		Sample("Spell_Holy_PowerWordShield", DurTexts("4", "4s", "4", "4", "4", "4 s"), "urgent", "buffBorder", nil, 30, 4, false, true),
-		Sample("Spell_Arcane_Arcane01", DurTexts("4:15", "4m", "4:15", "4:15", "4:15", "4 m"), "normal", "buffBorder", "3", 60, 36),
-		Sample("Spell_Nature_Swiftness", nil, nil, "buffBorder"),
-		Sample("Ability_Poisons", DurTexts("24m", "24m", "24m", "24:00", "24m", "24 m"), "normal", "enchantBorder", "45", 60, 48, true),
+		Sample("Spell_Holy_WordFortitude", "normal", "buffBorder", nil, 60, 45),
+		Sample("Spell_Nature_Regeneration", "warn", "buffBorder", nil, 60, 28),
+		Sample("Spell_Holy_PowerWordShield", "urgent", "buffBorder", nil, 30, 4, false),
+		Sample("Spell_Arcane_Arcane01", "normal", "buffBorder", "3", 60, 36),
+		Sample("Spell_Nature_Swiftness", nil, "buffBorder"),
+		Sample("Ability_Poisons", "normal", "enchantBorder", "45", 60, 48, true),
 	},
 	debuffs = {
-		Sample("Ability_Gouge", DurTexts("18", "18s", "18", "18", "18", "18 s"), "warn", "dispelNone", "2", 30, 18),
-		Sample("Spell_Shadow_ShadowWordPain", DurTexts("4", "4s", "4", "4", "4", "4 s"), "urgent", "dispelMagic", nil, 30, 4, false, true),
-		Sample("Spell_Shadow_CurseOfSargeras", DurTexts("1:45", "2m", "1:45", "1:45", "1:45", "2 m"), "normal", "dispelCurse", nil, 60, 42),
-		Sample("Ability_Creature_Poison_02", DurTexts("12", "12s", "12", "12", "12", "12 s"), "warn", "dispelPoison", "5", 30, 12),
-		Sample("Spell_Nature_NullifyDisease", DurTexts("2m", "2m", "2m", "2:00", "2m", "2 m"), "normal", "dispelDisease", nil, 60, 40),
-		Sample("Ability_Warrior_Riposte", DurTexts("8", "8s", "8", "8", "8", "8 s"), "warn", "dispelBleed", "3", 30, 8),
+		Sample("Ability_Gouge", "warn", "dispelNone", "2", 30, 18),
+		Sample("Spell_Shadow_ShadowWordPain", "urgent", "dispelMagic", nil, 30, 4, false),
+		Sample("Spell_Shadow_CurseOfSargeras", "normal", "dispelCurse", nil, 60, 42),
+		Sample("Ability_Creature_Poison_02", "warn", "dispelPoison", "5", 30, 12),
+		Sample("Spell_Nature_NullifyDisease", "normal", "dispelDisease", nil, 60, 40),
+		Sample("Ability_Warrior_Riposte", "warn", "dispelBleed", "3", 30, 8),
 	},
 	externals = {
-		Sample("Spell_Holy_SealOfProtection", DurTexts("8", "8s", "8", "8", "8", "8 s"), "warn", "externalBorder", nil, 12, 8),
-		Sample("Spell_Nature_StoneClawTotem", DurTexts("3", "3s", "3", "3", "3", "3 s"), "urgent", "externalBorder", nil, 12, 3, false, true),
-		Sample("Spell_Holy_DivineIntervention", DurTexts("12", "12s", "12", "12", "12", "12 s"), "warn", "externalBorder", "2", 20, 12),
+		Sample("Spell_Holy_SealOfProtection", "warn", "externalBorder", nil, 12, 8),
+		Sample("Spell_Nature_StoneClawTotem", "urgent", "externalBorder", nil, 12, 3, false),
+		Sample("Spell_Holy_DivineIntervention", "warn", "externalBorder", "2", 20, 12),
 	},
 	enchants = {
-		Sample("Ability_Poisons", DurTexts("28m", "28m", "28m", "28:00", "28m", "28 m"), "normal", "enchantBorder", "45", 60, 48),
-		Sample("Ability_Rogue_DualWeild", DurTexts("12m", "12m", "12m", "12:00", "12m", "12 m"), "normal", "enchantBorder", "20", 60, 24),
-		Sample("INV_Ammo_Arrow_02", DurTexts("4", "4s", "4", "4", "4", "4 s"), "urgent", "enchantBorder", nil, 30, 4, false, true),
+		Sample("Ability_Poisons", "normal", "enchantBorder", "45", 60, 48),
+		Sample("Ability_Rogue_DualWeild", "normal", "enchantBorder", "20", 60, 24),
+		Sample("INV_Ammo_Arrow_02", "urgent", "enchantBorder", nil, 30, 4, false),
 	},
 }
 
@@ -588,12 +543,8 @@ local function CreatePreviewStrip(parent, cfgKey)
 					slot.cooldown:Hide()
 				end
 
-				if cfg.showDuration and data.texts then
-					local txt = data.texts[cfg.durationFormat] or data.texts.SMART
-					if data.dec and cfg.showDecimals and cfg.durationFormat ~= "BLIZZARD" then
-						txt = (cfg.durationFormat == "COMPACT") and (data.texts.SMART .. ".2s")
-							or (data.texts.SMART .. ".2")
-					end
+				if cfg.showDuration and data.rem then
+					local txt = Merlin.FormatDuration(data.rem, cfg)
 					Merlin.SafeSetFont(slot.duration, font, cfg.durationFontSize, outline)
 					Merlin.PositionDurationText(slot.duration, slot, cfg)
 					slot.duration:SetText(txt)
@@ -856,8 +807,8 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 	ry = CreateSection(rightCol, ry, "Text", function()
 		ResetKeys({
 			"fontName", "fontOutline",
-			"showDuration", "colorDurationByTime", "showDecimals",
-			"durationFormat", "durationFontSize", "durationAnchor",
+			"showDuration", "colorDurationByTime",
+			"durationDecimals", "durationDecimalBelow", "durationMMSSBelow", "durationRounding",
 			"durationFontSize", "durationAnchor",
 			"durationOffsetX", "durationOffsetY",
 		})
@@ -884,22 +835,14 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 			},
 		}
 	)
-	ry = CreateCheckPairRow(rightCol, ry,
-		"Time colors",
+	ry = CreateCheckRow(rightCol, ry, "Time colors",
 		function() return Merlin.db[cfgKey].colorDurationByTime end,
 		function(v) Merlin.db[cfgKey].colorDurationByTime = v end,
-		"Decimals",
-		function() return Merlin.db[cfgKey].showDecimals end,
-		function(v) Merlin.db[cfgKey].showDecimals = v end,
-		styleOff, styleOff
+		styleOff
 	)
-	ry = CreateChoiceRow(rightCol, ry, "Format", DURATION_FMT_OPTS,
-		function() return Merlin.db[cfgKey].durationFormat end,
-		function(v) Merlin.db[cfgKey].durationFormat = v end,
-		{ disabledFn = styleOff }
-	)
+	ry = CreateTimeFormatRow(rightCol, ry, cfgKey, styleOff)
 	ry = CreateAnchorRow(rightCol, ry, "Timer pos", cfgKey, "durationAnchor", DURATION_POINTS, nil, styleOff)
-ry = CreatePairRow(rightCol, ry, "Offset", -32, 32,
+	ry = CreatePairRow(rightCol, ry, "Offset", -32, 32,
 		function() return Merlin.db[cfgKey].durationOffsetX end,
 		function(v) Merlin.db[cfgKey].durationOffsetX = v end,
 		function() return Merlin.db[cfgKey].durationOffsetY end,
@@ -1322,14 +1265,9 @@ local function BuildSettingsPage(main)
 
 	ly = ly - 8
 	ly = CreateSection(leftCol, ly, "Timers", function()
-		Merlin.db.durationRounding = Merlin.defaults.durationRounding
 		Merlin.db.warnThreshold = Merlin.defaults.warnThreshold
 		Merlin.db.urgentThreshold = Merlin.defaults.urgentThreshold
 	end)
-	ly = CreateChoiceRow(leftCol, ly, "Rounding", DURATION_ROUND_OPTS,
-		function() return Merlin.db.durationRounding end,
-		function(v) Merlin.db.durationRounding = v end
-	)
 	ly = CreateSliderRow(leftCol, ly, "Warn (s)", 5, 60, 1,
 		function() return Merlin.db.warnThreshold end,
 		function(v) Merlin.db.warnThreshold = v end
