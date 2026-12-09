@@ -238,7 +238,7 @@ end
 
 local MAX_MENU_ITEMS = 12
 local MENU_ITEM_H = 20
-local menu, catcher, anchorPop
+local menu, catcher, anchorPop, timePop, timeCatcher
 
 function UI.CloseMenu()
     if menu then
@@ -246,6 +246,9 @@ function UI.CloseMenu()
     end
     if anchorPop then
         anchorPop:Hide()
+    end
+    if timePop then
+        timePop:Hide()
     end
 end
 
@@ -1018,6 +1021,313 @@ function UI.anchorPicker(parent, label, getPlace, setPlace, getPos, setPos, opts
     end)
     UI.tip(button, label, opts.tip or "Choose where this appears on the icon.")
     return UI.compact(row, opts.height)
+end
+
+--------------------------------------------------------------------------------
+-- Time format picker: inline preset selector + custom popover (like anchorPicker)
+--------------------------------------------------------------------------------
+
+local TIME_SAMPLES = { 2.74, 4.92, 14.3, 118.4, 125 }
+local TIME_DEC_NAMES = { [0] = "Whole", [1] = "0.1s", [2] = "0.01s" }
+local TIME_PILLS = {
+    { store = "smart", label = "Smart", weight = 0.30, tip = "0.1s below 5s, MM:SS below 2m, Auto rounding." },
+    { store = "compact", label = "Compact", weight = 0.37, tip = "Whole seconds, whole minutes from 1m, Auto rounding." },
+    { store = "precise", label = "Precise", weight = 0.33, tip = "Always 0.1s below 1m, MM:SS below 10m, Auto rounding." },
+}
+local TIME_DECIMAL_CHOICES = {
+    { store = 0, label = "Off" }, { store = 1, label = "0.1" }, { store = 2, label = "0.01" },
+}
+local TIME_DECIMAL_BELOW_CHOICES = {
+    { store = 3, label = "3s" }, { store = 5, label = "5s" },
+    { store = 10, label = "10s" }, { store = 0, label = "Always" },
+}
+local TIME_MMSS_BELOW_CHOICES = {
+    { store = 60, label = "Off" }, { store = 120, label = "2m" },
+    { store = 300, label = "5m" }, { store = 600, label = "10m" },
+}
+local TIME_ROUNDING_CHOICES = {
+    { store = "auto", label = "Auto" }, { store = "up", label = "Up" },
+    { store = "down", label = "Down" }, { store = "nearest", label = "Nearest" },
+}
+
+local function describeTimeFormat(fmt)
+    local decPart = fmt.decimals == 0 and "Whole seconds"
+        or (TIME_DEC_NAMES[fmt.decimals] .. (fmt.decimalBelow == 0 and " always" or (" below " .. fmt.decimalBelow .. "s")))
+    local mmssPart = fmt.mmssBelow <= 60 and "No MM:SS" or ("MM:SS below " .. math.floor(fmt.mmssBelow / 60) .. "m")
+    local roundPart = (fmt.rounding == "auto" and "Auto" or fmt.rounding:gsub("^%l", string.upper)) .. " rounding"
+    return decPart .. " · " .. mmssPart .. " · " .. roundPart
+end
+
+local function timePresetOf(ctx, fmt)
+    if ctx.presetOf then
+        return ctx.presetOf(fmt)
+    end
+    for _, pill in ipairs(TIME_PILLS) do
+        local preset = ctx.presets[pill.store]
+        if preset and fmt.decimals == preset.decimals
+            and (preset.decimals == 0 or fmt.decimalBelow == preset.decimalBelow)
+            and fmt.mmssBelow == preset.mmssBelow and fmt.rounding == preset.rounding then
+            return pill.store
+        end
+    end
+    return "custom"
+end
+
+local function ensureTimePop()
+    if timePop then return end
+    timeCatcher = CreateFrame("Button", nil, UIParent)
+    timeCatcher:SetAllPoints(UIParent)
+    timeCatcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    timeCatcher:Hide()
+
+    timePop = CreateFrame("Frame", nil, UIParent)
+    timePop:SetSize(296, 154)
+    timePop:SetFrameStrata("FULLSCREEN_DIALOG")
+    timePop:SetClampedToScreen(true)
+    timePop:SetFrameLevel(timeCatcher:GetFrameLevel() + 10)
+    timePop:EnableMouse(true)
+    UI.panel(timePop, T.popup)
+    UI.shadow(timePop, 6, 0.7)
+    timePop:Hide()
+
+    timeCatcher:SetScript("OnClick", function() timePop:Hide() end)
+    timePop:SetScript("OnShow", function() timeCatcher:Show() end)
+    timePop:SetScript("OnHide", function()
+        timeCatcher:Hide()
+        local prev = timePop.active
+        timePop.active = nil
+        if prev then prev.refresh() end
+        GameTooltip:Hide()
+    end)
+
+    local preview = CreateFrame("Frame", nil, timePop)
+    preview:SetPoint("TOPLEFT", 8, -8)
+    preview:SetPoint("TOPRIGHT", -8, -8)
+    preview:SetHeight(24)
+    UI.panel(preview, T.surface)
+    local sampleTexts = {}
+    local cellW = (296 - 16) / #TIME_SAMPLES
+    for i = 1, #TIME_SAMPLES do
+        local fs = UI.text(preview, "", "GameFontHighlightSmall", i <= 2 and T.accent or T.text)
+        fs:SetPoint("LEFT", (i - 1) * cellW, 0)
+        fs:SetWidth(cellW)
+        fs:SetJustifyH("CENTER")
+        sampleTexts[i] = fs
+    end
+
+    local function makeRow(label, options, getVal, onPick, tip)
+        local r = CreateFrame("Frame", nil, timePop)
+        r:SetSize(280, 22)
+        local lbl = UI.text(r, label, "GameFontHighlightSmall", T.text)
+        lbl:SetPoint("LEFT")
+        lbl:SetWidth(86)
+        lbl:SetWordWrap(false)
+        local strip = CreateFrame("Frame", nil, r)
+        strip:SetPoint("RIGHT")
+        strip:SetSize(190, 22)
+        UI.panel(strip, T.surface)
+        local btns = {}
+        local bw = (190 - 2 - (#options - 1) * 2) / #options
+        for i, item in ipairs(options) do
+            local b = UI.button(strip, item.label, bw, 20, true)
+            b.activeBase = T.accentSoft
+            b:SetTextColor(T.muted)
+            b.label:SetFontObject("GameFontHighlightSmall")
+            b:SetPoint("LEFT", 1 + (i - 1) * (bw + 2), 0)
+            b:SetScript("OnClick", function()
+                local ctx = timePop.active
+                if not ctx or UI.WritesBlocked() then return end
+                onPick(ctx, item.store)
+                timePop.Refresh()
+                ctx.refresh()
+            end)
+            if item.tip or tip then UI.tip(b, item.label, item.tip or tip) end
+            btns[i] = b
+        end
+        function r.Refresh(ctx)
+            local cur = getVal(ctx)
+            for i, b in ipairs(btns) do
+                b:SetActive(cur == options[i].store)
+            end
+        end
+        return r
+    end
+
+    local rows = {
+        makeRow("Decimals", TIME_DECIMAL_CHOICES, function(ctx)
+            return ctx.getFormat().decimals
+        end, function(ctx, val)
+            ctx.apply({ decimals = val })
+        end, "Decimal precision for remaining time."),
+        makeRow("Decimals <", TIME_DECIMAL_BELOW_CHOICES, function(ctx)
+            return ctx.getFormat().decimalBelow
+        end, function(ctx, val)
+            ctx.apply({ decimalBelow = val })
+        end, "Only show decimals below this threshold."),
+        makeRow("MM:SS <", TIME_MMSS_BELOW_CHOICES, function(ctx)
+            return ctx.getFormat().mmssBelow
+        end, function(ctx, val)
+            ctx.apply({ mmssBelow = val })
+        end, "Use MM:SS below this duration; longer timers show whole minutes."),
+        makeRow("Rounding", TIME_ROUNDING_CHOICES, function(ctx)
+            return ctx.getFormat().rounding
+        end, function(ctx, val)
+            ctx.apply({ rounding = val })
+        end, "Auto rounds remaining time up."),
+    }
+
+    function timePop.Refresh()
+        local ctx = timePop.active
+        if not ctx then return end
+        local fmt = ctx.getFormat()
+        for i, sec in ipairs(TIME_SAMPLES) do
+            sampleTexts[i]:SetText(ctx.formatTime and ctx.formatTime(sec, fmt) or tostring(math.floor(sec + 0.5)))
+        end
+        local y = -38
+        for i, r in ipairs(rows) do
+            local show = i ~= 2 or fmt.decimals > 0
+            r:SetShown(show)
+            if show then
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", 8, y)
+                r.Refresh(ctx)
+                y = y - 26
+            end
+        end
+        timePop:SetHeight(-y + 6)
+    end
+end
+
+-- Host contract: getFormat() returns { decimals, decimalBelow, mmssBelow,
+-- rounding }; applyFormat(patch) merges a patch into the host setting.
+-- opts.presets supplies the three named presets; opts.presetOf and
+-- opts.formatTime(sec, fmt) are optional host helpers.
+function UI.timeFormatPicker(parent, label, getFormat, applyFormat, opts)
+    opts = opts or {}
+    local presets = opts.presets or {}
+    local h = opts.height or UI.ROW
+    local pillH = math.min(h, 22) - 2
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetWidth(300)
+    row.label = UI.text(row, label, "GameFontHighlight")
+    row.label:SetPoint("LEFT")
+    row.label:SetWordWrap(false)
+
+    local strip = CreateFrame("Frame", nil, row)
+    strip:SetPoint("RIGHT")
+    strip:SetHeight(math.min(h, 22))
+    UI.panel(strip, T.surface)
+
+    local ctx = {
+        getFormat = getFormat,
+        apply = applyFormat,
+        presets = presets,
+        presetOf = opts.presetOf,
+        formatTime = opts.formatTime,
+        refresh = function() row.Refresh() end,
+    }
+
+    local function tipDesc()
+        local fmt = getFormat()
+        return fmt and (describeTimeFormat(fmt) .. "\nClick edit to tweak decimals, MM:SS, or rounding.")
+            or "Configure decimal, MM:SS, and rounding rules."
+    end
+
+    local editBtn = UI.button(row, "", 20, math.min(h, 22), true)
+    editBtn.activeBase = T.accentSoft
+    editBtn:SetPoint("RIGHT", strip, "LEFT", -4, 0)
+    local editGlyph = UI.Glyph(editBtn, "edit", 12)
+    editGlyph:SetPoint("CENTER")
+    editBtn:SetScript("OnClick", function()
+        if row.isDisabled or UI.WritesBlocked() then return end
+        ensureTimePop()
+        if timePop:IsShown() and timePop.active == ctx then
+            timePop:Hide()
+            row.Refresh()
+            return
+        end
+        UI.CloseMenu()
+        timePop.active = ctx
+        timePop:ClearAllPoints()
+        timePop:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, -2)
+        timePop.Refresh()
+        timePop:Show()
+        row.Refresh()
+    end)
+    UI.tip(editBtn, "Edit format", tipDesc)
+
+    local buttons = {}
+    for i, item in ipairs(TIME_PILLS) do
+        local b = UI.button(strip, item.label, 40, pillH, true)
+        b.activeBase = T.accentSoft
+        b:SetTextColor(T.muted)
+        b.label:SetFontObject("GameFontHighlightSmall")
+        b:SetScript("OnClick", function()
+            if row.isDisabled or UI.WritesBlocked() then return end
+            local preset = presets[item.store]
+            if preset then
+                applyFormat({
+                    decimals = preset.decimals, decimalBelow = preset.decimalBelow,
+                    mmssBelow = preset.mmssBelow, rounding = preset.rounding,
+                })
+                if timePop and timePop:IsShown() and timePop.active == ctx then
+                    timePop.Refresh()
+                end
+                row.Refresh()
+            end
+        end)
+        UI.tip(b, item.label, item.tip)
+        buttons[i] = b
+    end
+
+    function row.SetDisabled(_, off)
+        row.disabled = off and true or nil
+        row.Refresh()
+    end
+
+    function row.Refresh()
+        local width = math.max(1, row:GetWidth())
+        local ctrlW = math.floor(width * 0.6)
+        row.label:SetWidth(math.max(1, width - ctrlW - 28))
+        strip:SetWidth(ctrlW)
+        local off = row.disabled or (opts.disabled and opts.disabled())
+        row.isDisabled = off and true or nil
+        row.label:SetAlpha(off and 0.45 or 1)
+        local fmt = getFormat()
+        local cur = fmt and timePresetOf(ctx, fmt) or "custom"
+        local isCustom = cur == "custom"
+        local isOpen = timePop and timePop:IsShown() and timePop.active == ctx
+        editBtn:SetDisabled(off)
+        editBtn:SetActive(isCustom or isOpen)
+        editGlyph:Draw("edit", (isCustom or isOpen) and T.accent or T.muted)
+        local inner = math.max(1, ctrlW - 2 - (#buttons - 1) * 2)
+        local x = 1
+        for i, b in ipairs(buttons) do
+            local bw = i == #buttons and math.max(1, ctrlW - 1 - x)
+                or math.max(1, math.floor(inner * TIME_PILLS[i].weight + 0.5))
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            b:SetWidth(bw)
+            b:SetActive(cur == TIME_PILLS[i].store)
+            b:SetDisabled(off)
+            x = x + bw + 2
+        end
+        if timePop and timePop.active == ctx then
+            if off then
+                timePop:Hide()
+            elseif timePop:IsShown() then
+                timePop.Refresh()
+            end
+        end
+    end
+
+    row:SetScript("OnHide", function()
+        if timePop and timePop.active == ctx then
+            timePop:Hide()
+        end
+    end)
+    UI.tip(strip, label, tipDesc)
+    return UI.compact(row, h)
 end
 
 -- Number field: Enter or focus loss applies, Escape puts it back.
