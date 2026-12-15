@@ -1268,7 +1268,10 @@ function Merlin.InitializeAuraButton(kind, button, enchantSlot, enchantMode)
 	button:SetHideTooltipInCombat(db.hideTooltipInCombat)
 
 	if kind == "buff" or kind == "enchant" or kind == "enchant_detached" then
-		button:SetCancelAuraButtons(db.allowCancel and "RightButtonUp" or nil)
+		-- Cancel on the down edge: AuraButton has AlwaysPropagateInput, so
+		-- WorldFrame can claim RightButtonDown for freelook (especially when
+		-- CursorFreelookStartDelta is 0) and swallow RightButtonUp.
+		button:SetCancelAuraButtons(db.allowCancel and "RightButtonDown" or nil)
 	end
 
 	local masqueGroupName = (kind == "debuff") and "Debuffs"
@@ -1455,7 +1458,7 @@ function Merlin.RefreshStyles()
 			entry.button:SetTooltipAnchorPoint(db.tooltipAnchor, 0, -2)
 			entry.button:SetHideTooltipInCombat(db.hideTooltipInCombat)
 			if entry.kind == "buff" or entry.kind == "enchant" or entry.kind == "enchant_detached" then
-				entry.button:SetCancelAuraButtons(db.allowCancel and "RightButtonUp" or nil)
+				entry.button:SetCancelAuraButtons(db.allowCancel and "RightButtonDown" or nil)
 			end
 		end
 		if Merlin.CanAccessObject(entry.host) then
