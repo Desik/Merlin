@@ -369,7 +369,7 @@ end
 
 local PREVIEW_ITEMS = {
 	buffs = {
-		Sample("Spell_Holy_WordFortitude", "normal", "buffBorder", nil, 60, 45),
+		Sample("Spell_Holy_WordFortitude", "normal", "buffBorder", nil, 7200, 5700),
 		Sample("Spell_Nature_Regeneration", "warn", "buffBorder", nil, 60, 28),
 		Sample("Spell_Holy_PowerWordShield", "urgent", "buffBorder", nil, 30, 4, false),
 		Sample("Spell_Arcane_Arcane01", "normal", "buffBorder", "3", 60, 36),
@@ -808,7 +808,7 @@ local function BuildGroupPage(main, cfgKey, titleText, isBuff)
 		ResetKeys({
 			"fontName", "fontOutline",
 			"showDuration", "colorDurationByTime",
-			"durationDecimals", "durationDecimalBelow", "durationMMSSBelow", "durationRounding",
+			"durationDecimals", "durationDecimalBelow", "durationMMSSBelow", "durationHours", "durationRounding",
 			"durationFontSize", "durationAnchor",
 			"durationOffsetX", "durationOffsetY",
 		})

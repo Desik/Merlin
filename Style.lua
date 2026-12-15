@@ -120,15 +120,16 @@ local COUNT_ANCHORS = {
 -- Vigil-style timer presets. Group profiles store the expanded fields so the
 -- picker can show a custom combination without a separate preset key.
 local TIME_PRESETS = {
-	smart = { decimals = 1, decimalBelow = 5, mmssBelow = 120, rounding = "auto" },
-	compact = { decimals = 0, decimalBelow = 5, mmssBelow = 60, rounding = "auto" },
-	precise = { decimals = 1, decimalBelow = 0, mmssBelow = 600, rounding = "auto" },
+	smart = { decimals = 1, decimalBelow = 5, mmssBelow = 120, hours = "tenth", rounding = "auto" },
+	compact = { decimals = 0, decimalBelow = 5, mmssBelow = 60, hours = "whole", rounding = "auto" },
+	precise = { decimals = 1, decimalBelow = 0, mmssBelow = 600, hours = "tenth", rounding = "auto" },
 }
 Merlin.TimePresets = TIME_PRESETS
 
 local TIME_FORMAT_STRINGS = { [0] = "%.0f", "%.1f", "%.2f" }
 local VALID_TIME_DECIMAL_BELOW = { [0] = true, [3] = true, [5] = true, [10] = true }
 local VALID_TIME_MMSS_BELOW = { [60] = true, [120] = true, [300] = true, [600] = true }
+local VALID_TIME_HOURS = { whole = true, tenth = true, half = true }
 local VALID_TIME_ROUNDING = { auto = true, up = true, down = true, nearest = true }
 
 local function GetDurationFormat(source)
@@ -150,16 +151,19 @@ local function GetDurationFormat(source)
 	if mmssBelowValue == nil then
 		mmssBelowValue = source.mmssBelow
 	end
+	local hoursValue = source.durationHours or source.hours
 	local roundingValue = source.durationRounding or source.rounding
 	local decimalBelow = VALID_TIME_DECIMAL_BELOW[decimalBelowValue]
 		and decimalBelowValue or TIME_PRESETS.smart.decimalBelow
 	local mmssBelow = VALID_TIME_MMSS_BELOW[mmssBelowValue]
 		and mmssBelowValue or TIME_PRESETS.smart.mmssBelow
+	local hours = VALID_TIME_HOURS[hoursValue] and hoursValue or TIME_PRESETS.smart.hours
 	local rounding = VALID_TIME_ROUNDING[roundingValue] and roundingValue or "auto"
 	return {
 		decimals = decimals,
 		decimalBelow = decimalBelow,
 		mmssBelow = mmssBelow,
+		hours = hours,
 		rounding = rounding,
 	}
 end
@@ -168,7 +172,7 @@ Merlin.GetDurationFormat = GetDurationFormat
 local function GetDurationFormatKey(source)
 	local fmt = GetDurationFormat(source)
 	return fmt.decimals .. ":" .. (fmt.decimals == 0 and 0 or fmt.decimalBelow)
-		.. ":" .. fmt.mmssBelow .. ":" .. fmt.rounding
+		.. ":" .. fmt.mmssBelow .. ":" .. fmt.hours .. ":" .. fmt.rounding
 end
 Merlin.GetDurationFormatKey = GetDurationFormatKey
 
@@ -178,7 +182,9 @@ function Merlin.GetDurationFormatPreset(source)
 		local preset = TIME_PRESETS[id]
 		if fmt.decimals == preset.decimals
 			and (preset.decimals == 0 or fmt.decimalBelow == preset.decimalBelow)
-			and fmt.mmssBelow == preset.mmssBelow and fmt.rounding == preset.rounding then
+			and fmt.mmssBelow == preset.mmssBelow
+			and fmt.hours == preset.hours
+			and fmt.rounding == preset.rounding then
 			return id
 		end
 	end
@@ -197,11 +203,13 @@ function Merlin.ApplyDurationFormatPatch(cfg, patch)
 		durationDecimals = fmt.decimals,
 		durationDecimalBelow = fmt.decimalBelow,
 		durationMMSSBelow = fmt.mmssBelow,
+		durationHours = fmt.hours,
 		durationRounding = fmt.rounding,
 	})
 	cfg.durationDecimals = normalized.decimals
 	cfg.durationDecimalBelow = normalized.decimalBelow
 	cfg.durationMMSSBelow = normalized.mmssBelow
+	cfg.durationHours = normalized.hours
 	cfg.durationRounding = normalized.rounding
 end
 
@@ -230,14 +238,24 @@ function Merlin.FormatDuration(seconds, source)
 	end
 	local fmt = GetDurationFormat(source)
 	local mode = fmt.rounding == "auto" and "up" or fmt.rounding
+	local longMode = fmt.rounding == "auto" and "nearest" or fmt.rounding
 	if sec >= SECONDS_PER_DAY then
-		return ("%dd"):format(math.floor(sec / SECONDS_PER_DAY))
+		local days = math.max(1, math.floor(RoundDurationStep(sec / SECONDS_PER_DAY, 1, longMode) + 0.5))
+		return ("%dd"):format(days)
 	end
 	if sec >= SECONDS_PER_HOUR then
-		return ("%dh"):format(math.floor(sec / SECONDS_PER_HOUR))
+		local hours = sec / SECONDS_PER_HOUR
+		if (fmt.hours == "tenth" or fmt.hours == "half") and sec < 10 * SECONDS_PER_HOUR then
+			local step = fmt.hours == "half" and 0.5 or 0.1
+			local value = math.max(1, RoundDurationStep(hours, step, longMode))
+			return ("%.1fh"):format(value)
+		end
+		local whole = math.max(1, math.floor(RoundDurationStep(hours, 1, longMode) + 0.5))
+		return ("%dh"):format(whole)
 	end
 	if sec >= fmt.mmssBelow then
-		return ("%dm"):format(math.floor(sec / SECONDS_PER_MIN))
+		local mins = math.max(1, math.floor(RoundDurationStep(sec / SECONDS_PER_MIN, 1, longMode) + 0.5))
+		return ("%dm"):format(mins)
 	end
 	if sec >= SECONDS_PER_MIN then
 		local whole = math.max(SECONDS_PER_MIN, math.floor(RoundDurationStep(sec, 1, mode) + 0.5))
@@ -265,7 +283,7 @@ local enchantButtons = {}
 
 -- Duration formatters & expire color curve (native Forever objects)
 
-local function BuildDurationBreakpoints(fmt, rounding)
+local function BuildDurationBreakpoints(fmt, rounding, longRounding)
 	local rules = {}
 	if fmt.decimals > 0 then
 		local step = fmt.decimals == 2 and 0.01 or 0.1
@@ -305,24 +323,32 @@ local function BuildDurationBreakpoints(fmt, rounding)
 	end
 	rules[#rules + 1] = {
 		threshold = fmt.mmssBelow,
-		step = 1,
-		rounding = ROUND_DOWN,
 		format = "%dm",
-		components = { { div = SECONDS_PER_MIN } },
+		components = { { div = SECONDS_PER_MIN, step = 1, rounding = longRounding } },
 	}
-	rules[#rules + 1] = {
-		threshold = SECONDS_PER_HOUR,
-		step = 1,
-		rounding = ROUND_DOWN,
-		format = "%dh",
-		components = { { div = SECONDS_PER_HOUR } },
-	}
+	if fmt.hours == "tenth" or fmt.hours == "half" then
+		local hourStep = fmt.hours == "half" and 0.5 or 0.1
+		rules[#rules + 1] = {
+			threshold = SECONDS_PER_HOUR,
+			format = "%.1fh",
+			components = { { div = SECONDS_PER_HOUR, step = hourStep, rounding = longRounding } },
+		}
+		rules[#rules + 1] = {
+			threshold = 10 * SECONDS_PER_HOUR,
+			format = "%dh",
+			components = { { div = SECONDS_PER_HOUR, step = 1, rounding = longRounding } },
+		}
+	else
+		rules[#rules + 1] = {
+			threshold = SECONDS_PER_HOUR,
+			format = "%dh",
+			components = { { div = SECONDS_PER_HOUR, step = 1, rounding = longRounding } },
+		}
+	end
 	rules[#rules + 1] = {
 		threshold = SECONDS_PER_DAY,
-		step = 1,
-		rounding = ROUND_DOWN,
 		format = "%dd",
-		components = { { div = SECONDS_PER_DAY } },
+		components = { { div = SECONDS_PER_DAY, step = 1, rounding = longRounding } },
 	}
 	return rules
 end
@@ -336,13 +362,18 @@ local function BuildDurationFormatter(source)
 	local fmt = GetDurationFormat(source)
 	local rounding = fmt.rounding == "down" and ROUND_DOWN
 		or fmt.rounding == "nearest" and ROUND_NEAREST or ROUND_UP
+	local longRounding = fmt.rounding == "down" and ROUND_DOWN
+		or fmt.rounding == "up" and ROUND_UP or ROUND_NEAREST
 	if not rounding then
 		rounding = ROUND_UP
 	end
+	if not longRounding then
+		longRounding = ROUND_DOWN
+	end
 	local formatter = C_StringUtil.CreateNumericRuleFormatter()
-	local ok = pcall(formatter.SetBreakpoints, formatter, BuildDurationBreakpoints(fmt, rounding))
-	if not ok and rounding ~= ROUND_UP then
-		ok = pcall(formatter.SetBreakpoints, formatter, BuildDurationBreakpoints(fmt, ROUND_UP))
+	local ok = pcall(formatter.SetBreakpoints, formatter, BuildDurationBreakpoints(fmt, rounding, longRounding))
+	if not ok and (rounding ~= ROUND_UP or longRounding ~= ROUND_DOWN) then
+		ok = pcall(formatter.SetBreakpoints, formatter, BuildDurationBreakpoints(fmt, ROUND_UP, ROUND_DOWN))
 	end
 	return ok and formatter or nil
 end

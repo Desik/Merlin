@@ -86,6 +86,7 @@ Merlin.defaults = {
 		durationDecimals = 1,
 		durationDecimalBelow = 5,
 		durationMMSSBelow = 120,
+		durationHours = "tenth",
 		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 14,
@@ -127,6 +128,7 @@ Merlin.defaults = {
 		durationDecimals = 1,
 		durationDecimalBelow = 5,
 		durationMMSSBelow = 120,
+		durationHours = "tenth",
 		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 14,
@@ -162,6 +164,7 @@ Merlin.defaults = {
 		durationDecimals = 1,
 		durationDecimalBelow = 5,
 		durationMMSSBelow = 120,
+		durationHours = "tenth",
 		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 16,
@@ -203,6 +206,7 @@ Merlin.defaults = {
 		durationDecimals = 1,
 		durationDecimalBelow = 5,
 		durationMMSSBelow = 120,
+		durationHours = "tenth",
 		durationRounding = "auto",
 		colorDurationByTime = true,
 		durationFontSize = 14,
@@ -245,6 +249,7 @@ local VALID_LEGACY_DURATION_FMT = {
 local VALID_LEGACY_DURATION_ROUND = { NEAREST = true, CEIL90 = true, UP = true }
 local VALID_TIME_DECIMAL_BELOW = { [0] = true, [3] = true, [5] = true, [10] = true }
 local VALID_TIME_MMSS_BELOW = { [60] = true, [120] = true, [300] = true, [600] = true }
+local VALID_TIME_HOURS = { whole = true, tenth = true, half = true }
 local VALID_TIME_ROUNDING = { auto = true, up = true, down = true, nearest = true }
 local VALID_DURATION_ANCHOR = { BELOW = true, BOTTOM = true, CENTER = true, TOP = true, ABOVE = true }
 local VALID_COUNT_ANCHOR = { TOPRIGHT = true, BOTTOMRIGHT = true, TOPLEFT = true, BOTTOMLEFT = true, CENTER = true }
@@ -358,7 +363,7 @@ local function SanitizeGroup(saved, def, isBuff)
 	saved.sortMethod = ValidateEnum(saved.sortMethod, VALID_SORT_METHOD, def.sortMethod)
 	saved.sortDirection = ValidateEnum(saved.sortDirection, VALID_SORT_DIR, def.sortDirection)
 	local hasTimeFormat = saved.durationDecimals ~= nil or saved.durationDecimalBelow ~= nil
-		or saved.durationMMSSBelow ~= nil or saved.durationRounding ~= nil
+		or saved.durationMMSSBelow ~= nil or saved.durationHours ~= nil or saved.durationRounding ~= nil
 	if not hasTimeFormat and (saved.durationFormat ~= nil or saved.showDecimals ~= nil) then
 		local legacyFormat = VALID_LEGACY_DURATION_FMT[saved.durationFormat] and saved.durationFormat or nil
 		local decimals
@@ -386,6 +391,7 @@ local function SanitizeGroup(saved, def, isBuff)
 		saved.durationDecimals = decimals
 		saved.durationDecimalBelow = decimals > 0 and 10 or 5
 		saved.durationMMSSBelow = mmssBelow
+		saved.durationHours = (legacyFormat == "COMPACT" or legacyFormat == "BLIZZARD") and "whole" or def.durationHours
 		saved.durationRounding = rounding
 	end
 	saved.durationFormat = nil
@@ -396,6 +402,12 @@ local function SanitizeGroup(saved, def, isBuff)
 	saved.durationMMSSBelow = VALID_TIME_MMSS_BELOW[saved.durationMMSSBelow]
 		and saved.durationMMSSBelow or def.durationMMSSBelow
 	saved.durationRounding = ValidateEnum(saved.durationRounding, VALID_TIME_ROUNDING, def.durationRounding)
+	local defaultHours = def.durationHours
+	if saved.durationHours == nil and saved.durationDecimals == 0
+		and saved.durationMMSSBelow == 60 and saved.durationRounding == "auto" then
+		defaultHours = "whole"
+	end
+	saved.durationHours = ValidateEnum(saved.durationHours, VALID_TIME_HOURS, defaultHours)
 	saved.durationFontSize = math.floor(ClampNumber(saved.durationFontSize, def.durationFontSize, 8, 24) + 0.5)
 	saved.durationAnchor = ValidateEnum(saved.durationAnchor, VALID_DURATION_ANCHOR, def.durationAnchor)
 	saved.durationOffsetX = math.floor(ClampNumber(saved.durationOffsetX, def.durationOffsetX, -32, 32) + 0.5)

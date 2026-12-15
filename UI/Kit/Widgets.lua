@@ -1027,12 +1027,13 @@ end
 -- Time format picker: inline preset selector + custom popover (like anchorPicker)
 --------------------------------------------------------------------------------
 
-local TIME_SAMPLES = { 2.74, 4.92, 14.3, 118.4, 125 }
+local TIME_SAMPLES = { 2.74, 14.3, 118.4, 155, 5700 }
 local TIME_DEC_NAMES = { [0] = "Whole", [1] = "0.1s", [2] = "0.01s" }
+local TIME_HOUR_NAMES = { whole = "Whole hours", tenth = "0.1h hours", half = "0.5h hours" }
 local TIME_PILLS = {
-    { store = "smart", label = "Smart", weight = 0.30, tip = "0.1s below 5s, MM:SS below 2m, Auto rounding." },
-    { store = "compact", label = "Compact", weight = 0.37, tip = "Whole seconds, whole minutes from 1m, Auto rounding." },
-    { store = "precise", label = "Precise", weight = 0.33, tip = "Always 0.1s below 1m, MM:SS below 10m, Auto rounding." },
+    { store = "smart", label = "Smart", weight = 0.30, tip = "0.1s below 5s, MM:SS below 2m, 0.1h below 10h, Auto rounding." },
+    { store = "compact", label = "Compact", weight = 0.37, tip = "Whole seconds, whole minutes from 1m, whole hours, Auto rounding." },
+    { store = "precise", label = "Precise", weight = 0.33, tip = "Always 0.1s below 1m, MM:SS below 10m, 0.1h below 10h, Auto rounding." },
 }
 local TIME_DECIMAL_CHOICES = {
     { store = 0, label = "Off" }, { store = 1, label = "0.1" }, { store = 2, label = "0.01" },
@@ -1045,6 +1046,9 @@ local TIME_MMSS_BELOW_CHOICES = {
     { store = 60, label = "Off" }, { store = 120, label = "2m" },
     { store = 300, label = "5m" }, { store = 600, label = "10m" },
 }
+local TIME_HOURS_CHOICES = {
+    { store = "whole", label = "Whole" }, { store = "tenth", label = "0.1h" }, { store = "half", label = "0.5h" },
+}
 local TIME_ROUNDING_CHOICES = {
     { store = "auto", label = "Auto" }, { store = "up", label = "Up" },
     { store = "down", label = "Down" }, { store = "nearest", label = "Nearest" },
@@ -1054,8 +1058,9 @@ local function describeTimeFormat(fmt)
     local decPart = fmt.decimals == 0 and "Whole seconds"
         or (TIME_DEC_NAMES[fmt.decimals] .. (fmt.decimalBelow == 0 and " always" or (" below " .. fmt.decimalBelow .. "s")))
     local mmssPart = fmt.mmssBelow <= 60 and "No MM:SS" or ("MM:SS below " .. math.floor(fmt.mmssBelow / 60) .. "m")
+    local hourPart = TIME_HOUR_NAMES[fmt.hours or "tenth"] or "0.1h hours"
     local roundPart = (fmt.rounding == "auto" and "Auto" or fmt.rounding:gsub("^%l", string.upper)) .. " rounding"
-    return decPart .. " · " .. mmssPart .. " · " .. roundPart
+    return decPart .. " · " .. mmssPart .. " · " .. hourPart .. " · " .. roundPart
 end
 
 local function timePresetOf(ctx, fmt)
@@ -1066,7 +1071,9 @@ local function timePresetOf(ctx, fmt)
         local preset = ctx.presets[pill.store]
         if preset and fmt.decimals == preset.decimals
             and (preset.decimals == 0 or fmt.decimalBelow == preset.decimalBelow)
-            and fmt.mmssBelow == preset.mmssBelow and fmt.rounding == preset.rounding then
+            and fmt.mmssBelow == preset.mmssBelow
+            and (preset.hours == nil or fmt.hours == preset.hours)
+            and fmt.rounding == preset.rounding then
             return pill.store
         end
     end
@@ -1108,7 +1115,7 @@ local function ensureTimePop()
     local sampleTexts = {}
     local cellW = (296 - 16) / #TIME_SAMPLES
     for i = 1, #TIME_SAMPLES do
-        local fs = UI.text(preview, "", "GameFontHighlightSmall", i <= 2 and T.accent or T.text)
+        local fs = UI.text(preview, "", "GameFontHighlightSmall", i == 1 and T.accent or T.text)
         fs:SetPoint("LEFT", (i - 1) * cellW, 0)
         fs:SetWidth(cellW)
         fs:SetJustifyH("CENTER")
@@ -1169,11 +1176,16 @@ local function ensureTimePop()
         end, function(ctx, val)
             ctx.apply({ mmssBelow = val })
         end, "Use MM:SS below this duration; longer timers show whole minutes."),
+        makeRow("Hours", TIME_HOURS_CHOICES, function(ctx)
+            return ctx.getFormat().hours or "tenth"
+        end, function(ctx, val)
+            ctx.apply({ hours = val })
+        end, "Format for 1h–10h timers (10h+ always shows whole hours)."),
         makeRow("Rounding", TIME_ROUNDING_CHOICES, function(ctx)
             return ctx.getFormat().rounding
         end, function(ctx, val)
             ctx.apply({ rounding = val })
-        end, "Auto rounds remaining time up."),
+        end, "Auto rounds seconds up and minutes/hours to nearest."),
     }
 
     function timePop.Refresh()
@@ -1229,8 +1241,8 @@ function UI.timeFormatPicker(parent, label, getFormat, applyFormat, opts)
 
     local function tipDesc()
         local fmt = getFormat()
-        return fmt and (describeTimeFormat(fmt) .. "\nClick edit to tweak decimals, MM:SS, or rounding.")
-            or "Configure decimal, MM:SS, and rounding rules."
+        return fmt and (describeTimeFormat(fmt) .. "\nClick edit to tweak decimals, MM:SS, hours, or rounding.")
+            or "Configure decimal, MM:SS, hours, and rounding rules."
     end
 
     local editBtn = UI.button(row, "", 20, math.min(h, 22), true)
@@ -1268,7 +1280,7 @@ function UI.timeFormatPicker(parent, label, getFormat, applyFormat, opts)
             if preset then
                 applyFormat({
                     decimals = preset.decimals, decimalBelow = preset.decimalBelow,
-                    mmssBelow = preset.mmssBelow, rounding = preset.rounding,
+                    mmssBelow = preset.mmssBelow, hours = preset.hours, rounding = preset.rounding,
                 })
                 if timePop and timePop:IsShown() and timePop.active == ctx then
                     timePop.Refresh()
